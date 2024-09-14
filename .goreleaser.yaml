@@ -1,0 +1,39 @@
+version: 2
+before:
+  hooks:
+    - make tidy
+    - make tools
+
+gitlab_urls:
+  use_package_registry: true
+
+builds:
+  - goos:
+      - linux
+      - windows
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+      - "386"
+    dir: .
+    main: .
+    id: private-service-gateway
+    ldflags:
+      - '-s -w -X gitlab.com/l3ntil/redundant-file-optimizer/version.Version={{.Version}} -X gitlab.com/l3ntil/redundant-file-optimizer/version.ShortCommitSHA={{.ShortCommit}} -X gitlab.com/l3ntil/redundant-file-optimizer/version.FullCommitSHA={{.FullCommit}} -X gitlab.com/l3ntil/redundant-file-optimizer/version.Date={{.Date}}'
+
+archives:
+  - format: tar.gz
+    name_template: >-
+      {{ tolower .ProjectName }}_
+      {{- tolower .Os }}_
+      {{- if eq .Arch "amd64" }}x86_64
+      {{- else if eq .Arch "386" }}i386
+      {{- else }}{{ tolower .Arch }}{{ end }}
+      {{- if .Arm }}v{{ tolower .Arm }}{{ end }}
+    format_overrides:
+      - goos: windows
+        format: zip
+    files:
+      - "README.md"
+      - "LICENSE"
