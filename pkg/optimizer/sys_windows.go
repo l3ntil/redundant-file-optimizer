@@ -36,7 +36,5 @@ func getFileUniqueID(filePath string) (fileUniqueIDType, error) {
 		return 0, fmt.Errorf("failed to get file information: %w", err)
 	}
 
-	fmt.Println(filePath, uint64(fileInformation.FileIndexHigh)<<32|uint64(fileInformation.FileIndexLow))
-
 	return uint64(fileInformation.FileIndexHigh)<<32 | uint64(fileInformation.FileIndexLow), nil
 }
