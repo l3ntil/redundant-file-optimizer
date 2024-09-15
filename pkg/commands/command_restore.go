@@ -15,13 +15,17 @@ func CommandRestore() *cli.Command {
 		Action: commandRestoreAction,
 		Flags: []cli.Flag{
 			FlagDirectory,
+			FlagParallelLimit,
 		},
 	}
 }
 
 // commandRestoreAction is the primary entrypoint for the restore command.
 func commandRestoreAction(ctx *cli.Context) error {
-	opt, err := optimizer.NewOptimizer(ctx.Path(FlagNameDirectory))
+	opt, err := optimizer.NewOptimizer(
+		ctx.Path(FlagNameDirectory),
+		optimizer.WithParallelLimit(ctx.Int(FlagNameParallelLimit)),
+	)
 	if err != nil {
 		return fmt.Errorf("failed to create optimizer: %w", err)
 	}

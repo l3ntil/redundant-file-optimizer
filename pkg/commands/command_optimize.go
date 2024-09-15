@@ -11,7 +11,6 @@ import (
 const (
 	FlagNameIncludePattern = "include-pattern"
 	FlagNameExcludePattern = "exclude-pattern"
-	FlagNameParallelLimit  = "parallel-limit"
 	FlagNameNoCache        = "no-cache"
 )
 
@@ -22,12 +21,8 @@ func CommandOptimize() *cli.Command {
 		Usage:  "Optimize the files under the given directory.",
 		Action: commandOptimizeAction,
 		Flags: []cli.Flag{
-			&cli.PathFlag{
-				Name:     FlagNameDirectory,
-				Aliases:  []string{"d"},
-				Usage:    "The directory to optimize files under.",
-				Required: true,
-			},
+			FlagDirectory,
+			FlagParallelLimit,
 			&cli.StringSliceFlag{
 				Name:    FlagNameIncludePattern,
 				Aliases: []string{"i"},
@@ -38,12 +33,6 @@ func CommandOptimize() *cli.Command {
 				Name:    FlagNameExcludePattern,
 				Aliases: []string{"e"},
 				Usage:   "Regex patterns matching files to explicitly exclude from this operation.",
-			},
-			&cli.IntFlag{
-				Name:    FlagNameParallelLimit,
-				Aliases: []string{"p"},
-				Usage:   "The maximum number of concurrent operations that can run at a time.",
-				Value:   8,
 			},
 			&cli.BoolFlag{
 				Name:    FlagNameNoCache,

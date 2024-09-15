@@ -21,6 +21,8 @@ OPTIONS:
    --directory value, -d value                                              The directory to optimize files under.
    --include-pattern value, -i value [ --include-pattern value, -i value ]  Regex patterns matching files to explicitly include in this operation. If defined, all non-matching files will be excluded.
    --exclude-pattern value, -e value [ --exclude-pattern value, -e value ]  Regex patterns matching files to explicitly exclude from this operation.
+   --parallel-limit value, -p value                                         The maximum number of concurrent operations that can run at a time. (default: 8)
+   --no-cache, -c                                                           Whether the file cache should be ignored when building the file hash table. (default: false)
    --help, -h                                                               show help
 ```
 
