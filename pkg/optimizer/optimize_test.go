@@ -54,6 +54,13 @@ func TestOptimizer_Optimize(t *testing.T) {
 
 	RequireFileContent(t, filepath.Join(targetPath, "foo", "asdfasdf"), []byte("asdnjkasnfjks"))
 	RequireFileContent(t, filepath.Join(targetPath, "foo", "blah.txt"), []byte("sdfsdfsdf"))
+
+	require.Equal(
+		t,
+		"ed2456914e48c1e17b7bd922177291ef8b7f553edf1b1f66b6fc1a076524b22f",
+		optimizer.data.FileCache["bar/blah.txt"].Hash,
+	)
+	require.NotEmpty(t, optimizer.data.FileCache["bar/blah.txt"].Updated)
 }
 
 func TestOptimizer_Idempotent(t *testing.T) {
