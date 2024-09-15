@@ -56,6 +56,53 @@ func TestOptimizer_Optimize(t *testing.T) {
 	RequireFileContent(t, filepath.Join(targetPath, "foo", "blah.txt"), []byte("sdfsdfsdf"))
 }
 
+func TestOptimizer_Idempotent(t *testing.T) {
+	targetPath := t.TempDir()
+
+	fixtures.CreateBasic(t, targetPath)
+
+	optimizer, err := NewOptimizer(targetPath)
+	require.NoError(t, err)
+
+	require.NoError(t, optimizer.Optimize())
+	require.NoError(t, optimizer.Optimize())
+
+	// Validate that data is populated correctly
+	hash1, err := FileHashFromString(
+		"e48196ff3e564bc8446c751412b0a3995a2d12fcf0f09a507ec1172efd5b01af",
+	)
+	require.NoError(t, err)
+
+	hash2, err := FileHashFromString(
+		"ed2456914e48c1e17b7bd922177291ef8b7f553edf1b1f66b6fc1a076524b22f",
+	)
+	require.NoError(t, err)
+
+	expectedSharedFiles := SharedFileMap{
+		hash1: []string{
+			filepath.Join("baz", "hu"),
+			filepath.Join("bar", "wowcool"),
+		},
+		hash2: []string{
+			filepath.Join("foo", "blah.txt"),
+			filepath.Join("bar", "blah.txt"),
+		},
+	}
+
+	require.Len(t, optimizer.data.SharedFiles, 2)
+	require.ElementsMatch(t, optimizer.data.SharedFiles[hash1], expectedSharedFiles[hash1])
+	require.ElementsMatch(t, optimizer.data.SharedFiles[hash2], expectedSharedFiles[hash2])
+
+	RequireFileContent(t, filepath.Join(targetPath, "bar", "blah.txt"), []byte("sdfsdfsdf"))
+	RequireFileContent(t, filepath.Join(targetPath, "bar", "wowcool"), []byte("wow cool"))
+
+	RequireFileContent(t, filepath.Join(targetPath, "baz", "blah.txt"), []byte("asdasdsdfsdfsdf"))
+	RequireFileContent(t, filepath.Join(targetPath, "baz", "hu"), []byte("wow cool"))
+
+	RequireFileContent(t, filepath.Join(targetPath, "foo", "asdfasdf"), []byte("asdnjkasnfjks"))
+	RequireFileContent(t, filepath.Join(targetPath, "foo", "blah.txt"), []byte("sdfsdfsdf"))
+}
+
 func TestOptimizer_OptimizeWithIncludes(t *testing.T) {
 	targetPath := t.TempDir()
 

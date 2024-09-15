@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"gitlab.com/l3ntil/redundant-file-optimizer/pkg/util"
@@ -20,10 +21,6 @@ func (o *Optimizer) Optimize() error {
 	if err := o.buildFileHashMap(); err != nil {
 		return fmt.Errorf("failed to build file hash map: %w", err)
 	}
-
-	//if err := o.dropCollisions(); err != nil {
-	//	return fmt.Errorf("failed to drop collisions: %w", err)
-	//}
 
 	if err := o.applyLinks(); err != nil {
 		return fmt.Errorf("failed to apply links: %w", err)
@@ -103,14 +100,18 @@ func (o *Optimizer) buildFileHashMap() error {
 				hash := FileHash(hasher.Sum(nil))
 
 				o.data.SharedFilesLock.Lock()
+				defer o.data.SharedFilesLock.Unlock()
 
 				if _, ok := o.data.SharedFiles[hash]; !ok {
 					o.data.SharedFiles[hash] = make([]string, 0, 1)
 				}
 
-				o.data.SharedFiles[hash] = append(o.data.SharedFiles[hash], relPath)
+				// TODO: Implement a set type to make this more efficient
+				if slices.Contains(o.data.SharedFiles[hash], relPath) {
+					return nil
+				}
 
-				o.data.SharedFilesLock.Unlock()
+				o.data.SharedFiles[hash] = append(o.data.SharedFiles[hash], relPath)
 
 				return nil
 			})
