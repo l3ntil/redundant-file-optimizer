@@ -186,7 +186,7 @@ func (o *Optimizer) applyLinks() error {
 			sharedFilePath := filepath.Join(sharedPath, hash.GetSharedFilePath())
 
 			// Create the hash's shared directory if it doesn't already exist
-			if err := os.MkdirAll(filepath.Dir(sharedFilePath), 0o700); err != nil {
+			if err := os.MkdirAll(filepath.Dir(sharedFilePath), 0o600); err != nil {
 				return fmt.Errorf("failed to create shared path: %w", err)
 			}
 
