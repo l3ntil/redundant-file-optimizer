@@ -47,28 +47,28 @@ test-windows:
   script:
     - go test -v ./...
 
-#binary-snapshot:
-#  stage: release
-#  image:
-#    name: goreleaser/goreleaser
-#    entrypoint: [""]
-#  rules:
-#    - if: $CI_COMMIT_TAG
-#      when: never
-#    - when: always
-#  variables:
-#    GIT_DEPTH: 0
-#  script:
-#    - goreleaser release --snapshot --clean
-#
-#binary-release:
-#  stage: release
-#  image:
-#    name: goreleaser/goreleaser
-#    entrypoint: [""]
-#  rules:
-#    - if: $CI_COMMIT_TAG
-#  variables:
-#    GIT_DEPTH: 0
-#  script:
-#    - goreleaser release --clean
+binary-snapshot:
+  stage: release
+  image:
+    name: goreleaser/goreleaser
+    entrypoint: [""]
+  rules:
+    - if: $CI_COMMIT_TAG
+      when: never
+    - when: always
+  variables:
+    GIT_DEPTH: 0
+  script:
+    - goreleaser release --snapshot --clean
+
+binary-release:
+  stage: release
+  image:
+    name: goreleaser/goreleaser
+    entrypoint: [""]
+  rules:
+    - if: $CI_COMMIT_TAG
+  variables:
+    GIT_DEPTH: 0
+  script:
+    - goreleaser release --clean
