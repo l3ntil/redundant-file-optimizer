@@ -25,6 +25,7 @@ type Optimizer struct {
 	excludePatterns []*regexp.Regexp
 	sharedDirectory string
 	parallelLimit   int
+	noCache         bool
 
 	data *data
 }

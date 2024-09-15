@@ -11,6 +11,8 @@ import (
 const (
 	FlagNameIncludePattern = "include-pattern"
 	FlagNameExcludePattern = "exclude-pattern"
+	FlagNameParallelLimit  = "parallel-limit"
+	FlagNameNoCache        = "no-cache"
 )
 
 // CommandOptimize returns the command metadata for the optimize command.
@@ -37,13 +39,27 @@ func CommandOptimize() *cli.Command {
 				Aliases: []string{"e"},
 				Usage:   "Regex patterns matching files to explicitly exclude from this operation.",
 			},
+			&cli.IntFlag{
+				Name:    FlagNameParallelLimit,
+				Aliases: []string{"p"},
+				Usage:   "The maximum number of concurrent operations that can run at a time.",
+				Value:   8,
+			},
+			&cli.BoolFlag{
+				Name:    FlagNameNoCache,
+				Aliases: []string{"c"},
+				Usage:   "Whether the file cache should be ignored when building the file hash table.",
+				Value:   false,
+			},
 		},
 	}
 }
 
 // commandOptimizeAction is the primary entrypoint for the optimize command.
 func commandOptimizeAction(ctx *cli.Context) error {
-	options := make([]optimizer.Option, 0)
+	options := []optimizer.Option{
+		optimizer.WithParallelLimit(ctx.Int(FlagNameParallelLimit)),
+	}
 
 	if ctx.IsSet(FlagNameIncludePattern) {
 		patterns, err := util.BulkCompile(ctx.StringSlice(FlagNameIncludePattern))
@@ -61,6 +77,10 @@ func commandOptimizeAction(ctx *cli.Context) error {
 		}
 
 		options = append(options, optimizer.WithExcludes(patterns...))
+	}
+
+	if ctx.Bool(FlagNameNoCache) {
+		options = append(options, optimizer.WithCacheDisabled())
 	}
 
 	opt, err := optimizer.NewOptimizer(ctx.Path(FlagNameDirectory), options...)

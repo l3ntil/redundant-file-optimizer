@@ -82,21 +82,23 @@ func (o *Optimizer) buildFileHashMap() error {
 				return nil
 			}
 
-			// Use the cached hash if possible
-			o.data.FileCacheLock.RLock()
-			cacheEntry, ok := o.data.FileCache[relPath]
-			o.data.FileCacheLock.RUnlock()
+			if !o.noCache {
+				// Use the cached hash if possible
+				o.data.FileCacheLock.RLock()
+				cacheEntry, ok := o.data.FileCache[relPath]
+				o.data.FileCacheLock.RUnlock()
 
-			if ok && cacheEntry.Updated.Equal(fileInfo.ModTime()) {
-				// This file probably hasn't changed; use the cached hash
-				hash, err := FileHashFromString(cacheEntry.Hash)
-				if err != nil {
-					return fmt.Errorf("failed to get raw hash from string: %w", err)
+				if ok && cacheEntry.Updated.Equal(fileInfo.ModTime()) {
+					// This file probably hasn't changed; use the cached hash
+					hash, err := FileHashFromString(cacheEntry.Hash)
+					if err != nil {
+						return fmt.Errorf("failed to get raw hash from string: %w", err)
+					}
+
+					o.data.RegisterSharedFile(hash, relPath)
+
+					return nil
 				}
-
-				o.data.RegisterSharedFile(hash, relPath)
-
-				return nil
 			}
 
 			// Hash all files and store them in data
@@ -118,13 +120,15 @@ func (o *Optimizer) buildFileHashMap() error {
 
 				o.data.RegisterSharedFile(hash, relPath)
 
-				// Register this file the cache
-				o.data.FileCacheLock.RLock()
-				o.data.FileCache[relPath] = fileCacheEntry{
-					Updated: fileInfo.ModTime(),
-					Hash:    hash.String(),
+				if !o.noCache {
+					// Register this file the cache
+					o.data.FileCacheLock.RLock()
+					o.data.FileCache[relPath] = fileCacheEntry{
+						Updated: fileInfo.ModTime(),
+						Hash:    hash.String(),
+					}
+					o.data.FileCacheLock.RUnlock()
 				}
-				o.data.FileCacheLock.RUnlock()
 
 				return nil
 			})

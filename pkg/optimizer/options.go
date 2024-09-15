@@ -38,3 +38,10 @@ func WithExcludes(patterns ...*regexp.Regexp) Option {
 		optimizer.excludePatterns = patterns
 	}
 }
+
+// WithCacheDisabled disables caching when generating the file hash table.
+func WithCacheDisabled() Option {
+	return func(optimizer *Optimizer) {
+		optimizer.noCache = true
+	}
+}
