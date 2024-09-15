@@ -1,6 +1,7 @@
 package optimizer
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -30,6 +31,10 @@ type Optimizer struct {
 
 // NewOptimizer returns a new Optimizer object initialized with the given options.
 func NewOptimizer(targetPath string, options ...Option) (*Optimizer, error) {
+	if _, err := os.Stat(targetPath); errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("path %s does not exist", targetPath)
+	}
+
 	targetPathAbs, err := filepath.Abs(targetPath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get absolute path of target path %s: %w", targetPath, err)
