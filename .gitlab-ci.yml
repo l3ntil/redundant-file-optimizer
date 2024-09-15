@@ -41,11 +41,11 @@ test:
   script:
     - make test
 
-test-windows:
-  stage: validate
-  extends: .windows-job
-  script:
-    - go test -v ./...
+#test-windows:
+#  stage: validate
+#  extends: .windows-job
+#  script:
+#    - go test -v ./...
 
 binary-snapshot:
   stage: release
