@@ -209,12 +209,30 @@ func (o *Optimizer) applyLinks() error {
 			}
 
 			for _, targetFile := range divergentFiles {
+				targetFileInfo, err := os.Stat(targetFile)
+				if err != nil {
+					return fmt.Errorf("failed to stat file: %w", err)
+				}
+
+				targetFileUID, targetFileGID := os.Getuid(), os.Getgid()
+
 				if err := os.Remove(targetFile); err != nil && !errors.Is(err, os.ErrNotExist) {
 					return fmt.Errorf("failed to remove file %s: %w", targetFile, err)
 				}
 
 				if err := os.Link(sharedFilePath, targetFile); err != nil {
 					return fmt.Errorf("failed to create link %s -> %s: %w", sharedFilePath, targetFile, err)
+				}
+
+				if err := os.Chmod(targetFile, targetFileInfo.Mode().Perm()); err != nil {
+					return fmt.Errorf("failed to chmod link %s: %w", targetFile, err)
+				}
+
+				// UID and GID will be -1 on Windows
+				if targetFileUID > -1 && targetFileGID > -1 {
+					if err := os.Chown(targetFile, targetFileUID, targetFileGID); err != nil {
+						return fmt.Errorf("failed to chown link %s: %w", targetFile, err)
+					}
 				}
 			}
 
