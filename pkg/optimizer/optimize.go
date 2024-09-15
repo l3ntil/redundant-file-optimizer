@@ -2,6 +2,7 @@ package optimizer
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -186,7 +187,7 @@ func (o *Optimizer) applyLinks() error {
 			}
 
 			for _, targetFile := range divergentFiles {
-				if err := os.Remove(targetFile); err != nil {
+				if err := os.Remove(targetFile); err != nil && !errors.Is(err, os.ErrNotExist) {
 					return fmt.Errorf("failed to remove file %s: %w", targetFile, err)
 				}
 

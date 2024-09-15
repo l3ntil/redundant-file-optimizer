@@ -1,7 +1,9 @@
 package optimizer
 
 import (
+	"errors"
 	"fmt"
+	"os"
 )
 
 // getDivergentFiles returns a subset of the given files with underlying unique
@@ -10,6 +12,7 @@ import (
 // NOTE: We don't use os.SameFile(...) here because we only want to check if
 // a file's underlying ID has changed.
 func getDivergentFiles(referenceFile string, files ...string) ([]string, error) {
+	// TODO: Add logic to recover a shared file if it was somehow removed.
 	referenceFileINode, err := getFileUniqueID(referenceFile)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get inode for reference file %s: %w", referenceFile, err)
@@ -17,6 +20,12 @@ func getDivergentFiles(referenceFile string, files ...string) ([]string, error) 
 
 	result := make([]string, 0, len(files))
 	for _, file := range files {
+		// If the file doesn't exist we consider it divergent
+		if _, err := os.Stat(file); errors.Is(err, os.ErrNotExist) {
+			result = append(result, file)
+			continue
+		}
+
 		fileINode, err := getFileUniqueID(file)
 		if err != nil {
 			return nil, fmt.Errorf("failed to get inode for file %s: %w", file, err)
