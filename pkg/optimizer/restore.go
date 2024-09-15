@@ -13,6 +13,8 @@ import (
 
 // Restore restores a path to its pre-optimized state.
 func (o *Optimizer) Restore() error {
+	slog.Info("Restoring files from links")
+
 	var restoreGroup errgroup.Group
 	restoreGroup.SetLimit(o.parallelLimit)
 

@@ -18,19 +18,25 @@ import (
 
 // Optimize optimizes files under the given path.
 func (o *Optimizer) Optimize() error {
+	slog.Info("Aggregating file hashes")
 	if err := o.buildFileHashMap(); err != nil {
 		return fmt.Errorf("failed to build file hash map: %w", err)
 	}
 
+	slog.Info("Applying file links")
 	if err := o.applyLinks(); err != nil {
 		return fmt.Errorf("failed to apply links: %w", err)
 	}
 
 	dataFilePath := o.getDataFilePath()
 
+	slog.Info("Writing data file", "path", dataFilePath)
+
 	if err := o.data.WriteToPath(dataFilePath); err != nil {
 		return fmt.Errorf("failed to write data file to %s: %w", dataFilePath, err)
 	}
+
+	slog.Info("Validating results")
 
 	if err := o.validateLinks(); err != nil {
 		return fmt.Errorf("failed to validate file links: %w", err)
