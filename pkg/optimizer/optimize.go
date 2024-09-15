@@ -9,7 +9,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"gitlab.com/l3ntil/redundant-file-optimizer/pkg/util"
@@ -83,6 +82,23 @@ func (o *Optimizer) buildFileHashMap() error {
 				return nil
 			}
 
+			// Use the cached hash if possible
+			o.data.FileCacheLock.RLock()
+			cacheEntry, ok := o.data.FileCache[relPath]
+			o.data.FileCacheLock.RUnlock()
+
+			if ok && cacheEntry.Updated.Equal(fileInfo.ModTime()) {
+				// This file probably hasn't changed; use the cached hash
+				hash, err := FileHashFromString(cacheEntry.Hash)
+				if err != nil {
+					return fmt.Errorf("failed to get raw hash from string: %w", err)
+				}
+
+				o.data.RegisterSharedFile(hash, relPath)
+
+				return nil
+			}
+
 			// Hash all files and store them in data
 			aggregateHashGroup.Go(func() error {
 				file, err := os.Open(filePath)
@@ -100,19 +116,15 @@ func (o *Optimizer) buildFileHashMap() error {
 
 				hash := FileHash(hasher.Sum(nil))
 
-				o.data.SharedFilesLock.Lock()
-				defer o.data.SharedFilesLock.Unlock()
+				o.data.RegisterSharedFile(hash, relPath)
 
-				if _, ok := o.data.SharedFiles[hash]; !ok {
-					o.data.SharedFiles[hash] = make([]string, 0, 1)
+				// Register this file the cache
+				o.data.FileCacheLock.RLock()
+				o.data.FileCache[relPath] = fileCacheEntry{
+					Updated: fileInfo.ModTime(),
+					Hash:    hash.String(),
 				}
-
-				// TODO: Implement a set type to make this more efficient
-				if slices.Contains(o.data.SharedFiles[hash], relPath) {
-					return nil
-				}
-
-				o.data.SharedFiles[hash] = append(o.data.SharedFiles[hash], relPath)
+				o.data.FileCacheLock.RUnlock()
 
 				return nil
 			})

@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"sync"
+	"time"
 )
 
 const (
@@ -17,10 +19,21 @@ const (
 type data struct {
 	SharedFiles     SharedFileMap `json:"shared_files"`
 	SharedFilesLock *sync.RWMutex `json:"-"`
+
+	FileCache     map[string]fileCacheEntry `json:"file_cache"`
+	FileCacheLock *sync.RWMutex             `json:"-"`
+}
+
+// fileCacheEntry represents a file's state during the previous optimization.
+type fileCacheEntry struct {
+	Updated time.Time `json:"updated"`
+	Hash    string    `json:"hash"`
 }
 
 // SharedFileMap represents a mapping between shared file hashes and their corresponding
 // file paths.
+// This is necessary because the JSON package doesn't know how to handle slices with a
+// fixed size.
 type SharedFileMap map[FileHash][]string
 
 // MarshalJSON implements the json.Marshaler.MarshalJSON(...) interface.
@@ -63,6 +76,8 @@ func newData() *data {
 	return &data{
 		SharedFiles:     make(map[FileHash][]string),
 		SharedFilesLock: &sync.RWMutex{},
+		FileCache:       make(map[string]fileCacheEntry),
+		FileCacheLock:   &sync.RWMutex{},
 	}
 }
 
@@ -127,4 +142,22 @@ func (d *data) LoadFromPath(dataPath string) error {
 	}
 
 	return nil
+}
+
+// RegisterSharedFile registers the given file path with the given
+// hash.
+func (d *data) RegisterSharedFile(hash FileHash, path string) {
+	d.FileCacheLock.Lock()
+	defer d.FileCacheLock.Unlock()
+
+	if _, ok := d.SharedFiles[hash]; !ok {
+		d.SharedFiles[hash] = make([]string, 0, 1)
+	}
+
+	// TODO: Make this more efficient
+	if slices.Contains(d.SharedFiles[hash], path) {
+		return
+	}
+
+	d.SharedFiles[hash] = append(d.SharedFiles[hash], path)
 }
