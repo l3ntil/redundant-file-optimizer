@@ -1,0 +1,38 @@
+# redundant-file-optimizer (RFO)
+
+A CLI utility to conserve space in directories with large amounts of duplicate data by
+identifying duplicate files and creating shared file objects.
+
+## Installation
+
+The latest build of this project can be found attached to releases on the [Releases page](https://gitlab.com/l3ntil/redundant-file-optimizer/-/releases).
+
+## Usage
+
+### Optimizing a Directory
+
+```shell
+redundant-file-optimizer optimize - Optimize the files under the given directory.
+
+USAGE:
+   redundant-file-optimizer optimize [command options]
+
+OPTIONS:
+   --directory value, -d value                                              The directory to optimize files under.
+   --include-pattern value, -i value [ --include-pattern value, -i value ]  Regex patterns matching files to explicitly include in this operation. If defined, all non-matching files will be excluded.
+   --exclude-pattern value, -e value [ --exclude-pattern value, -e value ]  Regex patterns matching files to explicitly exclude from this operation.
+   --help, -h                                                               show help
+```
+
+### Restoring a Directory
+
+```shell
+redundant-file-optimizer restore - Restore an optimized directory to an unoptimized state.
+
+USAGE:
+   redundant-file-optimizer restore [command options]
+
+OPTIONS:
+   --directory value, -d value  The directory to run this operation against.
+   --help, -h                   show help
+```
