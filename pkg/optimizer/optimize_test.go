@@ -111,8 +111,8 @@ func TestOptimizer_OptimizeWithIncludes(t *testing.T) {
 	optimizer, err := NewOptimizer(
 		targetPath,
 		WithIncludes(
-			regexp.MustCompile("^bar/"),
-			regexp.MustCompile("^baz/"),
+			regexp.MustCompile("^bar"),
+			regexp.MustCompile("^baz"),
 		),
 	)
 	require.NoError(t, err)
@@ -144,7 +144,7 @@ func TestOptimizer_OptimizeWithExcludes(t *testing.T) {
 	optimizer, err := NewOptimizer(
 		targetPath,
 		WithExcludes(
-			regexp.MustCompile("^baz/"),
+			regexp.MustCompile("^baz"),
 		),
 	)
 	require.NoError(t, err)
