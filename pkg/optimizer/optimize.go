@@ -138,81 +138,70 @@ func (o *Optimizer) buildFileHashMap() error {
 func (o *Optimizer) applyLinks() error {
 	sharedPath := filepath.Join(o.targetPath, o.sharedDirectory)
 
-	// createSharedFile creates a new shared file at the given sharedFilePath
-	// with the contents of the given sourceFilePath.
-	createSharedFile := func(sharedFilePath, sourceFilePath string) error {
-		// TODO: Respect permissions of source file
-		sourceFile, err := os.Open(sourceFilePath)
-		if err != nil {
-			return fmt.Errorf("failed to open source file: %w", err)
-		}
-
-		defer sourceFile.Close()
-
-		sharedFile, err := os.Create(sharedFilePath)
-		if err != nil {
-			return fmt.Errorf("failed to create shared file: %w", err)
-		}
-
-		defer sharedFile.Close()
-
-		if _, err := io.Copy(sharedFile, sourceFile); err != nil {
-			return fmt.Errorf("failed to copy from source file to shared file: %w", err)
-		}
-
-		return nil
-	}
+	var linkerGroup errgroup.Group
+	linkerGroup.SetLimit(o.parallelLimit)
 
 	o.data.SharedFilesLock.RLock()
 
 	// Create the shared files and link references
-	// TODO: Create links concurrently
 	for hash, filePaths := range o.data.SharedFiles {
-		slog.Debug(
-			"Linking shared file",
-			"hash", hash.String(),
-			"files", filePaths,
-		)
+		// Shadow to prevent values from changing before goroutine executes.
+		// THis should be fixed in newer Go versions
+		hash, filePaths := hash, filePaths
 
-		if len(filePaths) < 1 {
-			return fmt.Errorf("expected a non-zero number of file paths for hash %s", hash)
-		}
+		linkerGroup.Go(func() error {
+			slog.Debug(
+				"Linking shared file",
+				"hash", hash.String(),
+				"files", filePaths,
+			)
 
-		sharedFilePath := filepath.Join(sharedPath, hash.GetSharedFilePath())
-
-		// Create the hash's shared directory if it doesn't already exist
-		if err := os.MkdirAll(filepath.Dir(sharedFilePath), 0o777); err != nil {
-			return fmt.Errorf("failed to create shared path: %w", err)
-		}
-
-		// We only want to create the shared file if it doesn't already exist.
-		// This prevents cyclic links.
-		if _, err := os.Stat(sharedFilePath); os.IsNotExist(err) {
-			if err := createSharedFile(sharedFilePath, filepath.Join(o.targetPath, filePaths[0])); err != nil {
-				return fmt.Errorf("failed to create shared file: %w", err)
-			}
-		}
-
-		filePathsRel := make([]string, len(filePaths))
-		for i, filePath := range filePaths {
-			filePathsRel[i] = filepath.Join(o.targetPath, filePath)
-		}
-
-		divergentFiles, err := getDivergentFiles(sharedFilePath, filePathsRel...)
-		if err != nil {
-			return fmt.Errorf("failed to get divergent files: %w", err)
-		}
-
-		for _, targetFile := range divergentFiles {
-			// TODO: Prevent potential data loss case here
-			if err := os.Remove(targetFile); err != nil {
-				return fmt.Errorf("failed to remove file %s: %w", targetFile, err)
+			if len(filePaths) < 1 {
+				return fmt.Errorf("expected a non-zero number of file paths for hash %s", hash)
 			}
 
-			if err := os.Link(sharedFilePath, targetFile); err != nil {
-				return fmt.Errorf("failed to create link %s -> %s: %w", sharedFilePath, targetFile, err)
+			sharedFilePath := filepath.Join(sharedPath, hash.GetSharedFilePath())
+
+			// Create the hash's shared directory if it doesn't already exist
+			if err := os.MkdirAll(filepath.Dir(sharedFilePath), 0o777); err != nil {
+				return fmt.Errorf("failed to create shared path: %w", err)
 			}
-		}
+
+			filePathsRel := make([]string, len(filePaths))
+			for i, filePath := range filePaths {
+				filePathsRel[i] = filepath.Join(o.targetPath, filePath)
+			}
+
+			// Link from the first file to the shared file path.
+			// This has the same effect as a copy since we're using hard links.
+			if _, err := os.Stat(sharedFilePath); os.IsNotExist(err) {
+				if err := os.Link(filePathsRel[0], sharedFilePath); err != nil {
+					return fmt.Errorf("failed to move source file to shared file: %w", err)
+				}
+			}
+
+			divergentFiles, err := getDivergentFiles(sharedFilePath, filePathsRel...)
+			if err != nil {
+				return fmt.Errorf("failed to get divergent files: %w", err)
+			}
+
+			for _, targetFile := range divergentFiles {
+				// TODO: Prevent potential data loss case here
+				if err := os.Remove(targetFile); err != nil {
+					return fmt.Errorf("failed to remove file %s: %w", targetFile, err)
+				}
+
+				if err := os.Link(sharedFilePath, targetFile); err != nil {
+					return fmt.Errorf("failed to create link %s -> %s: %w", sharedFilePath, targetFile, err)
+				}
+			}
+
+			return nil
+		})
+	}
+
+	if err := linkerGroup.Wait(); err != nil {
+		return fmt.Errorf("failed to wait for files to link: %w", err)
 	}
 
 	o.data.SharedFilesLock.RUnlock()
