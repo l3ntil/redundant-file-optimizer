@@ -18,10 +18,6 @@ func CreateBasic(t *testing.T, targetPath string) {
 	createTempDirFromFixtures(t, "basic", targetPath)
 }
 
-func CreateBasicModified(t *testing.T, targetPath string) {
-	createTempDirFromFixtures(t, "basic_modified", targetPath)
-}
-
 // createTempDirFromFixtures replicates the fixtures directory with the given relative path to a new
 // TempDir on the host.
 func createTempDirFromFixtures(t *testing.T, path, targetPath string) {
