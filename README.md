@@ -42,3 +42,4 @@ OPTIONS:
 ### Roadmap
 
 - [ ] Eliminate need for `rfo-shared` directory
+  - This directory currently only exists to make sure the file can be accessed during restore operations.
