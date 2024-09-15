@@ -186,7 +186,6 @@ func (o *Optimizer) applyLinks() error {
 			}
 
 			for _, targetFile := range divergentFiles {
-				// TODO: Prevent potential data loss case here
 				if err := os.Remove(targetFile); err != nil {
 					return fmt.Errorf("failed to remove file %s: %w", targetFile, err)
 				}
