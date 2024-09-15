@@ -38,3 +38,7 @@ OPTIONS:
    --directory value, -d value  The directory to run this operation against.
    --help, -h                   show help
 ```
+
+### Roadmap
+
+- [ ] Eliminate need for `rfo-shared` directory
