@@ -242,6 +242,31 @@ func (o *Optimizer) applyLinks() error {
 				if err := os.Link(sharedFilePath, targetFile); err != nil {
 					return fmt.Errorf("failed to create link %s -> %s: %w", sharedFilePath, targetFile, err)
 				}
+
+				if !o.noCache {
+					o.logger.Debug(
+						"Caching file after link",
+						"hash", hashString,
+						"file", targetFile,
+					)
+
+					targetFileRel, err := filepath.Rel(o.targetPath, targetFile)
+					if err != nil {
+						return fmt.Errorf("failed to get %s relative to %s: %w", o.targetPath, targetFile, err)
+					}
+
+					targetFileInfo, err := os.Stat(targetFile)
+					if err != nil {
+						return fmt.Errorf("failed to stat %s: %w", targetFile, err)
+					}
+
+					o.data.FileCacheLock.RLock()
+					o.data.FileCache[targetFileRel] = fileCacheEntry{
+						Updated: targetFileInfo.ModTime(),
+						Hash:    hashString,
+					}
+					o.data.FileCacheLock.RUnlock()
+				}
 			}
 
 			return nil

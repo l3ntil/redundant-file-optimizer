@@ -1,6 +1,7 @@
 package optimizer
 
 import (
+	"os"
 	"path/filepath"
 	"regexp"
 	"testing"
@@ -60,6 +61,7 @@ func TestOptimizer_Optimize(t *testing.T) {
 		"ed2456914e48c1e17b7bd922177291ef8b7f553edf1b1f66b6fc1a076524b22f",
 		optimizer.data.FileCache["bar/blah.txt"].Hash,
 	)
+
 	require.NotEmpty(t, optimizer.data.FileCache["bar/blah.txt"].Updated)
 }
 
@@ -147,7 +149,6 @@ func TestOptimizer_OptimizeWithExcludes(t *testing.T) {
 	targetPath := t.TempDir()
 
 	fixtures.CreateBasic(t, targetPath)
-
 	optimizer, err := NewOptimizer(
 		targetPath,
 		WithExcludes(
@@ -173,4 +174,37 @@ func TestOptimizer_OptimizeWithExcludes(t *testing.T) {
 
 	require.Len(t, optimizer.data.SharedFiles, 1)
 	require.ElementsMatch(t, optimizer.data.SharedFiles[hash], expectedSharedFiles[hash])
+}
+
+func TestOptimizer_Cache(t *testing.T) {
+	targetPath := t.TempDir()
+
+	fixtures.CreateBasic(t, targetPath)
+	optimizer, err := NewOptimizer(
+		targetPath,
+	)
+	require.NoError(t, err)
+
+	require.NoError(t, optimizer.Optimize())
+
+	// Ensure the file was cached
+	cacheUpdated := optimizer.data.FileCache["bar/blah.txt"].Updated
+	require.NotEmpty(t, cacheUpdated)
+
+	require.NoError(t, optimizer.Optimize())
+
+	// Ensure the file cache was unchanged (and by extension used)
+	require.Equal(t, cacheUpdated, optimizer.data.FileCache["bar/blah.txt"].Updated)
+
+	// Update the file
+	f, err := os.Open(filepath.Join(targetPath, "bar/blah.txt"))
+	require.NoError(t, err)
+
+	f.Write([]byte("foobar"))
+	f.Close()
+
+	require.NoError(t, optimizer.Optimize())
+
+	// Ensure the file cache was updated
+	require.Equal(t, cacheUpdated, optimizer.data.FileCache["bar/blah.txt"].Updated)
 }
