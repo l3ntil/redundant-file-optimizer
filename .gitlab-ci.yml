@@ -25,7 +25,9 @@ stages:
       - .go/pkg/mod/
 
 lint:
-  extends: .go-cache
+  extends:
+    - .go-cache
+    - .linux-job
   stage: validate
   image: docker.io/library/golang:1.23
   before_script:
@@ -36,7 +38,9 @@ lint:
     - make lint
 
 test:
-  extends: .go-cache
+  extends:
+    - .go-cache
+    - .linux-job
   stage: validate
   image: docker.io/library/golang:1.23
   before_script:
@@ -53,6 +57,7 @@ test-windows:
     - go test -v ./...
 
 binary-snapshot:
+  extends: .linux-job
   stage: release
   image:
     name: goreleaser/goreleaser
@@ -67,6 +72,7 @@ binary-snapshot:
     - goreleaser release --snapshot --clean
 
 binary-release:
+  extends: .linux-job
   stage: release
   image:
     name: goreleaser/goreleaser
