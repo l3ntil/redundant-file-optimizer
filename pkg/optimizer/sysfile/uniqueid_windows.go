@@ -11,7 +11,7 @@ import (
 type UniqueID = uint64
 
 // GetUniqueID returns the unique ID for a given file.
-func GetUniqueID(filePath string) (fileUniqueIDType, error) {
+func GetUniqueID(filePath string) (UniqueID, error) {
 	pathPointer, err := syscall.UTF16PtrFromString(filePath)
 	if err != nil {
 		return 0, fmt.Errorf("failed to get utf16 point from path %s: %w", filePath, err)
