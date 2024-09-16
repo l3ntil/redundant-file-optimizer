@@ -11,6 +11,8 @@ The latest build of this project can be found attached to releases on the [Relea
 
 ### Optimizing a Directory
 
+**NOTE: Because hard linking shared the underlying INode, links to shared files will all be given the same permissions.**
+
 ```shell
 redundant-file-optimizer optimize - Optimize the files under the given directory.
 

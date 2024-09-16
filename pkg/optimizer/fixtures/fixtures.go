@@ -35,7 +35,7 @@ func replicateEmbeddedPath(t *testing.T, targetPathRoot string, fixturesPathRoot
 		entryPathTarget := targetPathRoot + "/" + strings.TrimPrefix(entryPath, fixturesPathRoot)
 
 		if entry.IsDir() {
-			require.NoError(t, os.MkdirAll(entryPathTarget, 0o777))
+			require.NoError(t, os.MkdirAll(entryPathTarget, 0o700))
 			replicateEmbeddedPath(t, targetPathRoot, fixturesPathRoot, entryPath)
 			continue
 		}

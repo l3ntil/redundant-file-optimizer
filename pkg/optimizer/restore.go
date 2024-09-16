@@ -4,16 +4,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"os"
 	"path/filepath"
+
+	"gitlab.com/l3ntil/redundant-file-optimizer/pkg/optimizer/sysfile"
 
 	"golang.org/x/sync/errgroup"
 )
 
 // Restore restores a path to its pre-optimized state.
 func (o *Optimizer) Restore() error {
-	slog.Info("Restoring files from links")
+	o.logger.Info("Restoring files from links")
 
 	var restoreGroup errgroup.Group
 	restoreGroup.SetLimit(o.parallelLimit)
@@ -27,8 +28,8 @@ func (o *Optimizer) Restore() error {
 			filePath := filepath.Join(o.targetPath, file)
 
 			restoreGroup.Go(func() error {
-				slog.Debug(
-					"Restoring shared file",
+				o.logger.Debug(
+					"Restoring file",
 					"file", filePath,
 				)
 
@@ -75,7 +76,7 @@ func (o *Optimizer) Restore() error {
 		return nil
 	}
 
-	slog.Debug(
+	o.logger.Debug(
 		"Removing shared directory",
 		"path", sharedPath,
 	)
@@ -111,7 +112,7 @@ func (o *Optimizer) validateRestore() error {
 
 	o.data.SharedFilesLock.RUnlock()
 
-	unique, err := areFilesUnique(toValidate...)
+	unique, err := sysfile.AreFilesUnique(toValidate...)
 	if err != nil {
 		return fmt.Errorf("failed to check if files are unique: %w", err)
 	}

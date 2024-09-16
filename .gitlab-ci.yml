@@ -2,6 +2,11 @@ stages:
   - validate
   - release
 
+.linux-job:
+  tags:
+    - bbr-dev-unprivileged
+    - bbr-dev-privileged
+
 .windows-job:
   tags:
     - saas-windows-medium-amd64
@@ -41,11 +46,11 @@ test:
   script:
     - make test
 
-#test-windows:
-#  stage: validate
-#  extends: .windows-job
-#  script:
-#    - go test -v ./...
+test-windows:
+  stage: validate
+  extends: .windows-job
+  script:
+    - go test -v ./...
 
 binary-snapshot:
   stage: release

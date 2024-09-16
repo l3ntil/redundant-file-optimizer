@@ -1,6 +1,9 @@
 package optimizer
 
-import "regexp"
+import (
+	"log/slog"
+	"regexp"
+)
 
 // Option represents an option that can used to configure a
 // Optimizer.
@@ -43,5 +46,12 @@ func WithExcludes(patterns ...*regexp.Regexp) Option {
 func WithCacheDisabled() Option {
 	return func(optimizer *Optimizer) {
 		optimizer.noCache = true
+	}
+}
+
+// WithLogger configures the optimizer to output to the given logger.
+func WithLogger(logger *slog.Logger) Option {
+	return func(optimizer *Optimizer) {
+		optimizer.logger = logger
 	}
 }

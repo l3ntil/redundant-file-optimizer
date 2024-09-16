@@ -1,24 +1,22 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"log/slog"
 	"os"
-	"strings"
-
-	"gitlab.com/l3ntil/redundant-file-optimizer/version"
 
 	"github.com/urfave/cli/v2"
-
 	"gitlab.com/l3ntil/redundant-file-optimizer/pkg/commands"
+	"gitlab.com/l3ntil/redundant-file-optimizer/version"
 )
 
 const (
 	FlagNameLogLevel = "log-level"
 )
 
-var levelFlagMapping = map[string]slog.Level{
+var logLevelFlagMapping = map[string]slog.Level{
 	"info":  slog.LevelInfo,
 	"error": slog.LevelError,
 	"warn":  slog.LevelWarn,
@@ -35,19 +33,33 @@ var app = &cli.App{
 			Aliases: []string{"l"},
 			Usage:   "The minimum level of logs to display.",
 			Value:   "warn",
-			Action: func(context *cli.Context, s string) error {
-				configuredLogLevel := strings.ToLower(context.String(FlagNameLogLevel))
-
-				logLevel, ok := levelFlagMapping[configuredLogLevel]
-				if !ok {
-					return fmt.Errorf("invalid log level: %s", configuredLogLevel)
-				}
-
-				slog.SetLogLoggerLevel(logLevel)
-
-				return nil
-			},
 		},
+	},
+	Action: func(ctx *cli.Context) error {
+		loggerHandlerOptions := &slog.HandlerOptions{
+			Level: slog.LevelInfo,
+		}
+
+		if ctx.IsSet(FlagNameLogLevel) {
+			configuredLogLevel := ctx.String(FlagNameLogLevel)
+
+			logLevel, ok := logLevelFlagMapping[configuredLogLevel]
+			if !ok {
+				return fmt.Errorf("invalid log level: %s", configuredLogLevel)
+			}
+
+			loggerHandlerOptions.Level = logLevel
+		}
+
+		ctx.Context = context.WithValue(
+			ctx.Context,
+			"logger",
+			slog.New(
+				slog.NewJSONHandler(os.Stderr, loggerHandlerOptions),
+			),
+		)
+
+		return nil
 	},
 	Commands: []*cli.Command{
 		commands.CommandOptimize(),

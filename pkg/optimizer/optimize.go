@@ -6,10 +6,11 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"gitlab.com/l3ntil/redundant-file-optimizer/pkg/optimizer/sysfile"
 
 	"gitlab.com/l3ntil/redundant-file-optimizer/pkg/util"
 
@@ -18,25 +19,33 @@ import (
 
 // Optimize optimizes files under the given path.
 func (o *Optimizer) Optimize() error {
-	slog.Info("Aggregating file hashes")
+	sharedPath := o.GetSharedPath()
+
+	o.logger.Info("Creating shared file path", "path", sharedPath)
+
+	if err := os.MkdirAll(sharedPath, 0o700); err != nil {
+		return fmt.Errorf("failed to create path %s: %w", sharedPath, err)
+	}
+
+	o.logger.Info("Aggregating file hashes")
 	if err := o.buildFileHashMap(); err != nil {
 		return fmt.Errorf("failed to build file hash map: %w", err)
 	}
 
-	slog.Info("Applying file links")
+	o.logger.Info("Applying file links")
 	if err := o.applyLinks(); err != nil {
 		return fmt.Errorf("failed to apply links: %w", err)
 	}
 
-	dataFilePath := o.getDataFilePath()
+	dataFilePath := o.GetDataFilePath()
 
-	slog.Info("Writing data file", "path", dataFilePath)
+	o.logger.Info("Writing data file", "path", dataFilePath)
 
 	if err := o.data.WriteToPath(dataFilePath); err != nil {
 		return fmt.Errorf("failed to write data file to %s: %w", dataFilePath, err)
 	}
 
-	slog.Info("Validating results")
+	o.logger.Info("Validating results")
 
 	if err := o.validateLinks(); err != nil {
 		return fmt.Errorf("failed to validate file links: %w", err)
@@ -109,6 +118,8 @@ func (o *Optimizer) buildFileHashMap() error {
 
 			// Hash all files and store them in data
 			aggregateHashGroup.Go(func() error {
+				o.logger.Debug("Hashing file", "file", filePath)
+
 				file, err := os.Open(filePath)
 				if err != nil {
 					return fmt.Errorf("failed to open file for hashing: %w", err)
@@ -173,9 +184,11 @@ func (o *Optimizer) applyLinks() error {
 		hash, filePaths := hash, filePaths
 
 		linkerGroup.Go(func() error {
-			slog.Debug(
-				"Linking shared file",
-				"hash", hash.String(),
+			hashString := hash.String()
+
+			o.logger.Debug(
+				"Handling shared file",
+				"hash", hashString,
 				"files", filePaths,
 			)
 
@@ -198,23 +211,29 @@ func (o *Optimizer) applyLinks() error {
 			// Link from the first file to the shared file path.
 			// This has the same effect as a copy since we're using hard links.
 			if _, err := os.Stat(sharedFilePath); os.IsNotExist(err) {
+				o.logger.Debug(
+					"Indexing shared file",
+					"hash", hashString,
+					"from", filePathsRel[0],
+					"to", sharedFilePath,
+				)
+
 				if err := os.Link(filePathsRel[0], sharedFilePath); err != nil {
 					return fmt.Errorf("failed to move source file to shared file: %w", err)
 				}
 			}
 
-			divergentFiles, err := getDivergentFiles(sharedFilePath, filePathsRel...)
+			divergentFiles, err := sysfile.GetDivergentFiles(sharedFilePath, filePathsRel...)
 			if err != nil {
 				return fmt.Errorf("failed to get divergent files: %w", err)
 			}
 
 			for _, targetFile := range divergentFiles {
-				targetFileInfo, err := os.Stat(targetFile)
-				if err != nil {
-					return fmt.Errorf("failed to stat file: %w", err)
-				}
-
-				targetFileUID, targetFileGID := os.Getuid(), os.Getgid()
+				o.logger.Debug(
+					"Linking divergent file",
+					"file", targetFile,
+					"hash", hashString,
+				)
 
 				if err := os.Remove(targetFile); err != nil && !errors.Is(err, os.ErrNotExist) {
 					return fmt.Errorf("failed to remove file %s: %w", targetFile, err)
@@ -222,17 +241,6 @@ func (o *Optimizer) applyLinks() error {
 
 				if err := os.Link(sharedFilePath, targetFile); err != nil {
 					return fmt.Errorf("failed to create link %s -> %s: %w", sharedFilePath, targetFile, err)
-				}
-
-				if err := os.Chmod(targetFile, targetFileInfo.Mode().Perm()); err != nil {
-					return fmt.Errorf("failed to chmod link %s: %w", targetFile, err)
-				}
-
-				// UID and GID will be -1 on Windows
-				if targetFileUID > -1 && targetFileGID > -1 {
-					if err := os.Chown(targetFile, targetFileUID, targetFileGID); err != nil {
-						return fmt.Errorf("failed to chown link %s: %w", targetFile, err)
-					}
 				}
 			}
 
@@ -262,13 +270,13 @@ func (o *Optimizer) validateLinks() error {
 			linkedFiles[i] = filepath.Join(o.targetPath, file)
 		}
 
-		slog.Debug(
+		o.logger.Debug(
 			"Validating linked files",
-			"hash", hash,
+			"hash", hash.String(),
 			"files", linkedFiles,
 		)
 
-		divergentFiles, err := getDivergentFiles(sharedFile, linkedFiles...)
+		divergentFiles, err := sysfile.GetDivergentFiles(sharedFile, linkedFiles...)
 		if err != nil {
 			return fmt.Errorf("failed to get divergent files: %w", err)
 		}

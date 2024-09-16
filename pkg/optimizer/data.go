@@ -113,7 +113,7 @@ func (d *data) TidySharedFiles() {
 // WriteToPath serializes and writes the data structure to a file
 // in the designated path.
 func (d *data) WriteToPath(dataPath string) error {
-	outFile, err := os.OpenFile(dataPath, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0o777)
+	outFile, err := os.OpenFile(dataPath, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0o700)
 	if err != nil {
 		return fmt.Errorf("failed to open file %s: %w", dataPath, err)
 	}

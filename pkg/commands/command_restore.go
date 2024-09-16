@@ -2,6 +2,7 @@ package commands
 
 import (
 	"fmt"
+	"log/slog"
 
 	"github.com/urfave/cli/v2"
 	"gitlab.com/l3ntil/redundant-file-optimizer/pkg/optimizer"
@@ -25,6 +26,7 @@ func commandRestoreAction(ctx *cli.Context) error {
 	opt, err := optimizer.NewOptimizer(
 		ctx.Path(FlagNameDirectory),
 		optimizer.WithParallelLimit(ctx.Int(FlagNameParallelLimit)),
+		optimizer.WithLogger(ctx.Context.Value("logger").(*slog.Logger)),
 	)
 	if err != nil {
 		return fmt.Errorf("failed to create optimizer: %w", err)

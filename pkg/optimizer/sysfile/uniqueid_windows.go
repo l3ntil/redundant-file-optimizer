@@ -1,15 +1,17 @@
-package optimizer
+//go:build windows
+
+package sysfile
 
 import (
 	"fmt"
 	"syscall"
 )
 
-// fileUniqueIDType represents the type of a file's unique ID.
-type fileUniqueIDType = uint64
+// UniqueID is the type of a file's unique ID.
+type UniqueID = uint64
 
-// getFileUniqueID returns the unique ID for a given file.
-func getFileUniqueID(filePath string) (fileUniqueIDType, error) {
+// GetUniqueID returns the unique ID for a given file.
+func GetUniqueID(filePath string) (fileUniqueIDType, error) {
 	pathPointer, err := syscall.UTF16PtrFromString(filePath)
 	if err != nil {
 		return 0, fmt.Errorf("failed to get utf16 point from path %s: %w", filePath, err)

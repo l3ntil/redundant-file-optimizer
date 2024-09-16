@@ -3,6 +3,7 @@ package optimizer
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -26,6 +27,7 @@ type Optimizer struct {
 	sharedDirectory string
 	parallelLimit   int
 	noCache         bool
+	logger          *slog.Logger
 
 	data *data
 }
@@ -45,6 +47,9 @@ func NewOptimizer(targetPath string, options ...Option) (*Optimizer, error) {
 		targetPath:      targetPathAbs,
 		sharedDirectory: DefaultSharedDirectory,
 		parallelLimit:   DefaultParallelLimit,
+		logger: slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{
+			Level: slog.LevelInfo,
+		})),
 	}
 
 	for _, option := range options {
@@ -63,7 +68,7 @@ func NewOptimizer(targetPath string, options ...Option) (*Optimizer, error) {
 func (o *Optimizer) initData() error {
 	o.data = newData()
 
-	dataFilePath := o.getDataFilePath()
+	dataFilePath := o.GetDataFilePath()
 
 	if _, err := os.Lstat(dataFilePath); err == nil {
 		if err := o.data.LoadFromPath(dataFilePath); err != nil {
@@ -74,7 +79,12 @@ func (o *Optimizer) initData() error {
 	return nil
 }
 
-// getDataFilePath returns the path to the data file.
-func (o *Optimizer) getDataFilePath() string {
-	return filepath.Join(o.targetPath, o.sharedDirectory, DataFileName)
+// GetSharedPath returns the path to the shared file directory.
+func (o *Optimizer) GetSharedPath() string {
+	return filepath.Join(o.targetPath, o.sharedDirectory)
+}
+
+// GetDataFilePath returns the path to the data file.
+func (o *Optimizer) GetDataFilePath() string {
+	return filepath.Join(o.GetSharedPath(), DataFileName)
 }

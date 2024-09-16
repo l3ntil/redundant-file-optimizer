@@ -2,6 +2,7 @@ package commands
 
 import (
 	"fmt"
+	"log/slog"
 
 	"github.com/urfave/cli/v2"
 	"gitlab.com/l3ntil/redundant-file-optimizer/pkg/optimizer"
@@ -48,6 +49,7 @@ func CommandOptimize() *cli.Command {
 func commandOptimizeAction(ctx *cli.Context) error {
 	options := []optimizer.Option{
 		optimizer.WithParallelLimit(ctx.Int(FlagNameParallelLimit)),
+		optimizer.WithLogger(ctx.Context.Value("logger").(*slog.Logger)),
 	}
 
 	if ctx.IsSet(FlagNameIncludePattern) {
