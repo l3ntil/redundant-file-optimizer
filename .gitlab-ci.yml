@@ -4,8 +4,7 @@ stages:
 
 .linux-job:
   tags:
-    - bbr-dev-unprivileged
-    - bbr-dev-privileged
+    - bbr-linux
 
 .windows-job:
   tags:
