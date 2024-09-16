@@ -197,15 +197,15 @@ func TestOptimizer_Cache(t *testing.T) {
 	require.Equal(t, cacheUpdated, optimizer.data.FileCache["bar/blah.txt"].Updated)
 
 	// Update the file
-	f, err := os.Open(filepath.Join(targetPath, "bar/blah.txt"))
+	f, err := os.OpenFile(filepath.Join(targetPath, "bar/blah.txt"), os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0o777)
 	require.NoError(t, err)
 
-	//nolint:errcheck
-	f.WriteString("foobar")
+	_, err = f.WriteString("foobar")
+	require.NoError(t, err)
 	require.NoError(t, f.Close())
 
 	require.NoError(t, optimizer.Optimize())
 
 	// Ensure the file cache was updated
-	require.Equal(t, cacheUpdated, optimizer.data.FileCache["bar/blah.txt"].Updated)
+	require.NotEqual(t, cacheUpdated, optimizer.data.FileCache["bar/blah.txt"].Updated)
 }
