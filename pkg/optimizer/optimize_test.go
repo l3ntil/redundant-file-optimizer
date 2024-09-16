@@ -200,7 +200,7 @@ func TestOptimizer_Cache(t *testing.T) {
 	f, err := os.Open(filepath.Join(targetPath, "bar/blah.txt"))
 	require.NoError(t, err)
 
-	_, err = f.Write([]byte("foobar"))
+	_, err = f.WriteString("foobar")
 	require.NoError(t, err)
 	require.NoError(t, f.Close())
 
