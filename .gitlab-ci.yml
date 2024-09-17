@@ -8,11 +8,7 @@ stages:
 
 .windows-job:
   tags:
-    - saas-windows-medium-amd64
-  before_script:
-    - Set-Variable -Name "time" -Value (date -Format "%H:%m")
-    - echo ${time}
-    - echo "started by ${GITLAB_USER_NAME} / @${GITLAB_USER_LOGIN}"
+    - bbr-windows
 
 .go-cache:
   variables:
