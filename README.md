@@ -11,7 +11,7 @@ The latest build of this project can be found attached to releases on the [Relea
 
 ### Optimizing a Directory
 
-**NOTE: Because hard linking shared the underlying INode, links to shared files will all be given the same permissions.**
+**NOTE: Because hard linking shares the underlying INode, links to shared files will all be given the same permissions.**
 
 ```shell
 redundant-file-optimizer optimize - Optimize the files under the given directory.
@@ -41,6 +41,22 @@ OPTIONS:
    --help, -h                   show help
 ```
 
-### Examples
+## Examples
 
-Tidy up
+Optimize all files under the `my-files` directory:
+
+```shell
+redundant-file-optimizer optimize -d my-files
+```
+
+Optimize all files under the current directory whose path contains the string `data`:
+
+```shell
+redundant-file-optimizer optimize -i '.*data.*' -d .
+```
+
+Restore all files under the current directory:
+
+```shell
+redundant-file-optimizer restore -d .
+```
