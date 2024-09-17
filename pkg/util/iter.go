@@ -2,7 +2,6 @@ package util
 
 import (
 	"iter"
-	"log/slog"
 )
 
 // IterMap transforms the given sequence of values with the given function and returns
@@ -21,8 +20,6 @@ func IterMap[I, O any](items iter.Seq[I], transform func(I) O) iter.Seq[O] {
 func IterFilterErr[T any](items iter.Seq[T], filter func(T) (bool, error)) iter.Seq2[T, error] {
 	return func(yield func(T, error) bool) {
 		for item := range items {
-
-			slog.Info(":BRUH")
 			ok, err := filter(item)
 			if err != nil {
 				if !yield(item, err) {
