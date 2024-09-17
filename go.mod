@@ -1,6 +1,6 @@
 module gitlab.com/l3ntil/redundant-file-optimizer
 
-go 1.21
+go 1.23
 
 require (
 	github.com/stretchr/testify v1.9.0

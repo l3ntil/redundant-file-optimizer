@@ -109,10 +109,9 @@ func (o *Optimizer) Restore() error {
 
 // validateRestore validates that all files in data have been properly restored.
 func (o *Optimizer) validateRestore() error {
-	toValidate := make([]string, 0)
-
 	o.data.SharedFilesLock.RLock()
 
+	toValidate := util.BulkTransform(o.data.SharedFiles)
 	for _, files := range o.data.SharedFiles {
 		for _, file := range files {
 			toValidate = append(toValidate, filepath.Join(o.targetPath, file))
