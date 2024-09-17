@@ -1,32 +1,53 @@
 package optimizer
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+
+	"gitlab.com/l3ntil/redundant-file-optimizer/pkg/util"
 
 	"gitlab.com/l3ntil/redundant-file-optimizer/pkg/optimizer/sysfile"
 
 	"golang.org/x/sync/errgroup"
 )
 
+const (
+	// restorePath is the name of a path where files should temporarily be linked during restoration.
+	restorePath = ".rfo-restore"
+)
+
 // Restore restores a path to its pre-optimized state.
 func (o *Optimizer) Restore() error {
-	o.logger.Info("Restoring files from links")
+	o.logger.Info("Restoring filePaths from links")
 
 	var restoreGroup errgroup.Group
 	restoreGroup.SetLimit(o.parallelLimit)
 
+	restorePathRel := filepath.Join(o.targetPath, restorePath)
+
+	o.logger.Debug("Creating restore directory", "path", restorePathRel)
+
+	if err := os.MkdirAll(restorePathRel, 0o700); err != nil {
+		return fmt.Errorf("failed to create restore directory %s: %w", restorePathRel, err)
+	}
+
 	o.data.SharedFilesLock.RLock()
 
-	for hash, files := range o.data.SharedFiles {
-		sharedFilePath := filepath.Join(o.targetPath, o.sharedDirectory, hash.GetSharedFilePath())
+	for _, filePaths := range o.data.SharedFiles {
+		// This shouldn't happen, but just in case
+		if len(filePaths) < 2 {
+			continue
+		}
 
-		for _, file := range files {
-			filePath := filepath.Join(o.targetPath, file)
+		filePathsRel := util.BulkTransform(filePaths, func(path string) string {
+			return filepath.Join(o.targetPath, path)
+		})
 
+		referenceFilePath := filePathsRel[0]
+
+		for _, filePath := range filePathsRel[1:] {
 			restoreGroup.Go(func() error {
 				o.logger.Debug(
 					"Restoring file",
@@ -37,9 +58,9 @@ func (o *Optimizer) Restore() error {
 					return fmt.Errorf("failed to remove link %s: %w", filePath, err)
 				}
 
-				sharedFile, err := os.Open(sharedFilePath)
+				sharedFile, err := os.Open(referenceFilePath)
 				if err != nil {
-					return fmt.Errorf("failed to open shared file at %s: %w", sharedFilePath, err)
+					return fmt.Errorf("failed to open shared file at %s: %w", referenceFilePath, err)
 				}
 				defer sharedFile.Close()
 
@@ -52,7 +73,7 @@ func (o *Optimizer) Restore() error {
 				if _, err := io.Copy(newFile, sharedFile); err != nil {
 					return fmt.Errorf(
 						"failed to copy from shared file (%s) to new file (%s): %w",
-						sharedFilePath,
+						referenceFilePath,
 						filePath,
 						err,
 					)
@@ -69,21 +90,6 @@ func (o *Optimizer) Restore() error {
 		return fmt.Errorf("failed to wait for restore operations: %w", err)
 	}
 
-	sharedPath := filepath.Join(o.targetPath, o.sharedDirectory)
-
-	// The shared directory doesn't exist, nothing to do here
-	if _, err := os.Stat(sharedPath); errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-
-	o.logger.Debug(
-		"Removing shared directory",
-		"path", sharedPath,
-	)
-	if err := os.RemoveAll(sharedPath); err != nil {
-		return fmt.Errorf("failed to remove shared directory %s: %w", sharedPath, err)
-	}
-
 	// Make sure the restore was successful
 	if err := o.validateRestore(); err != nil {
 		return fmt.Errorf("post-restore validation failed: %w", err)
@@ -94,6 +100,11 @@ func (o *Optimizer) Restore() error {
 	o.data.SharedFiles = make(SharedFileMap)
 
 	o.data.SharedFilesLock.Unlock()
+
+	// We don't defer this to reduce the chances of data loss in the event of an error
+	if err := os.RemoveAll(restorePathRel); err != nil {
+		return fmt.Errorf("failed to remove restore directory %s: %w", restorePathRel, err)
+	}
 
 	return nil
 }

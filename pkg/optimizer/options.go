@@ -9,13 +9,6 @@ import (
 // Optimizer.
 type Option func(*Optimizer)
 
-// WithSharedDirectory can be used to configure the name of the shared directory.
-func WithSharedDirectory(dirName string) Option {
-	return func(optimizer *Optimizer) {
-		optimizer.sharedDirectory = dirName
-	}
-}
-
 // WithParallelLimit can be used to configure the maximum number of parallel goroutines
 // to use in any single operation.
 func WithParallelLimit(parallelLimit int) Option {

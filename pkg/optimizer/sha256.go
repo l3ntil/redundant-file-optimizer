@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"path/filepath"
 )
 
 const (
@@ -17,23 +16,6 @@ const (
 
 // FileHash represents the hash of a single file.
 type FileHash [sha256.Size]byte
-
-// GetSharedFilePath returns the shared path for this file hash.
-func (h FileHash) GetSharedFilePath() string {
-	result := make([]string, SharedPathSegmentCount)
-
-	hashString := h.String()
-	segmentLength := len(hashString) / SharedPathSegmentCount
-
-	// This is necessary to better support filesystems with small directory
-	// file limits (e.g FAT32).
-	for i := 0; i < SharedPathSegmentCount; i++ {
-		startIndex := i * segmentLength
-		result[i] = hashString[startIndex : startIndex+SharedPathSegmentLength]
-	}
-
-	return filepath.Join(filepath.Join(result...), h.String())
-}
 
 // String returns the ASCII representation of this hash.
 func (h FileHash) String() string {

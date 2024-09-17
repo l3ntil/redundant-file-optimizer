@@ -19,14 +19,6 @@ import (
 
 // Optimize optimizes files under the given path.
 func (o *Optimizer) Optimize() error {
-	sharedPath := o.GetSharedPath()
-
-	o.logger.Info("Creating shared file path", "path", sharedPath)
-
-	if err := os.MkdirAll(sharedPath, 0o700); err != nil {
-		return fmt.Errorf("failed to create path %s: %w", sharedPath, err)
-	}
-
 	o.logger.Info("Aggregating file hashes")
 	if err := o.buildFileHashMap(); err != nil {
 		return fmt.Errorf("failed to build file hash map: %w", err)
@@ -67,13 +59,12 @@ func (o *Optimizer) buildFileHashMap() error {
 				return fmt.Errorf("failed to get relative path of %s: %w", filePath, err)
 			}
 
-			// Ignore all files under the shared directory
-			if d.IsDir() && filePath == filepath.Join(o.targetPath, o.sharedDirectory) {
-				return filepath.SkipDir
-			}
-
 			// Ignore if this is a directory
 			if d.IsDir() {
+				return nil
+			}
+
+			if relPath == DataFileName {
 				return nil
 			}
 
@@ -139,12 +130,12 @@ func (o *Optimizer) buildFileHashMap() error {
 
 				if !o.noCache {
 					// Register this file the cache
-					o.data.FileCacheLock.RLock()
+					o.data.FileCacheLock.Lock()
 					o.data.FileCache[relPath] = fileCacheEntry{
 						Updated: fileInfo.ModTime(),
 						Hash:    hash.String(),
 					}
-					o.data.FileCacheLock.RUnlock()
+					o.data.FileCacheLock.Unlock()
 				}
 
 				return nil
@@ -170,8 +161,6 @@ func (o *Optimizer) buildFileHashMap() error {
 // applyLinks populates the shared directory with all shared files and replaces the target files
 // with their symlinks.
 func (o *Optimizer) applyLinks() error {
-	sharedPath := filepath.Join(o.targetPath, o.sharedDirectory)
-
 	var linkerGroup errgroup.Group
 	linkerGroup.SetLimit(o.parallelLimit)
 
@@ -179,6 +168,11 @@ func (o *Optimizer) applyLinks() error {
 
 	// Create the shared files and link references
 	for hash, filePaths := range o.data.SharedFiles {
+		// This shouldn't happen, but just in case
+		if len(filePaths) < 2 {
+			continue
+		}
+
 		// Shadow to prevent values from changing before goroutine executes.
 		// THis should be fixed in newer Go versions
 		hash, filePaths := hash, filePaths
@@ -196,34 +190,14 @@ func (o *Optimizer) applyLinks() error {
 				return fmt.Errorf("expected a non-zero number of file paths for hash %s", hash)
 			}
 
-			sharedFilePath := filepath.Join(sharedPath, hash.GetSharedFilePath())
+			filePathsRel := util.BulkTransform(filePaths, func(path string) string {
+				return filepath.Join(o.targetPath, path)
+			})
 
-			// Create the hash's shared directory if it doesn't already exist
-			if err := os.MkdirAll(filepath.Dir(sharedFilePath), 0o700); err != nil {
-				return fmt.Errorf("failed to create shared path: %w", err)
-			}
+			// Use the first file eas the reference volume
+			referenceFilePath := filePathsRel[0]
 
-			filePathsRel := make([]string, len(filePaths))
-			for i, filePath := range filePaths {
-				filePathsRel[i] = filepath.Join(o.targetPath, filePath)
-			}
-
-			// Link from the first file to the shared file path.
-			// This has the same effect as a copy since we're using hard links.
-			if _, err := os.Stat(sharedFilePath); os.IsNotExist(err) {
-				o.logger.Debug(
-					"Indexing shared file",
-					"hash", hashString,
-					"from", filePathsRel[0],
-					"to", sharedFilePath,
-				)
-
-				if err := os.Link(filePathsRel[0], sharedFilePath); err != nil {
-					return fmt.Errorf("failed to move source file to shared file: %w", err)
-				}
-			}
-
-			divergentFiles, err := sysfile.GetDivergentFiles(sharedFilePath, filePathsRel...)
+			divergentFiles, err := sysfile.GetDivergentFiles(referenceFilePath, filePathsRel[1:]...)
 			if err != nil {
 				return fmt.Errorf("failed to get divergent files: %w", err)
 			}
@@ -239,8 +213,8 @@ func (o *Optimizer) applyLinks() error {
 					return fmt.Errorf("failed to remove file %s: %w", targetFile, err)
 				}
 
-				if err := os.Link(sharedFilePath, targetFile); err != nil {
-					return fmt.Errorf("failed to create link %s -> %s: %w", sharedFilePath, targetFile, err)
+				if err := os.Link(referenceFilePath, targetFile); err != nil {
+					return fmt.Errorf("failed to create link %s -> %s: %w", referenceFilePath, targetFile, err)
 				}
 
 				if !o.noCache {
@@ -260,12 +234,12 @@ func (o *Optimizer) applyLinks() error {
 						return fmt.Errorf("failed to stat %s: %w", targetFile, err)
 					}
 
-					o.data.FileCacheLock.RLock()
+					o.data.FileCacheLock.Lock()
 					o.data.FileCache[targetFileRel] = fileCacheEntry{
 						Updated: targetFileInfo.ModTime(),
 						Hash:    hashString,
 					}
-					o.data.FileCacheLock.RUnlock()
+					o.data.FileCacheLock.Unlock()
 				}
 			}
 
@@ -287,27 +261,26 @@ func (o *Optimizer) applyLinks() error {
 func (o *Optimizer) validateLinks() error {
 	o.data.SharedFilesLock.RLock()
 
-	for hash, files := range o.data.SharedFiles {
-		sharedFile := filepath.Join(o.targetPath, o.sharedDirectory, hash.GetSharedFilePath())
+	for hash, filePaths := range o.data.SharedFiles {
+		referenceFilePath := filepath.Join(o.targetPath, filePaths[0])
 
-		linkedFiles := make([]string, len(files))
-		for i, file := range files {
-			linkedFiles[i] = filepath.Join(o.targetPath, file)
-		}
+		filePaths := util.BulkTransform(filePaths, func(file string) string {
+			return filepath.Join(o.targetPath, file)
+		})
 
 		o.logger.Debug(
-			"Validating linked files",
+			"Validating linked filePaths",
 			"hash", hash.String(),
-			"files", linkedFiles,
+			"filePaths", filePaths,
 		)
 
-		divergentFiles, err := sysfile.GetDivergentFiles(sharedFile, linkedFiles...)
+		divergentFiles, err := sysfile.GetDivergentFiles(referenceFilePath, filePaths[1:]...)
 		if err != nil {
-			return fmt.Errorf("failed to get divergent files: %w", err)
+			return fmt.Errorf("failed to get divergent filePaths: %w", err)
 		}
 
 		if len(divergentFiles) > 0 {
-			return fmt.Errorf("got divergent files: %s", strings.Join(divergentFiles, ", "))
+			return fmt.Errorf("got divergent filePaths: %s", strings.Join(divergentFiles, ", "))
 		}
 	}
 

@@ -32,3 +32,34 @@ func BulkCompile(patternsRaw []string) ([]*regexp.Regexp, error) {
 
 	return result, nil
 }
+
+// BulkTransform transforms the given set of values with the given function and returns
+// the result.
+// TODO: Replace this with an iterator after upgrading to Go 1.23.
+func BulkTransform[I, O any](items []I, transform func(I) O) []O {
+	result := make([]O, len(items))
+
+	for i, item := range items {
+		result[i] = transform(item)
+	}
+
+	return result
+}
+
+// BulkTransformError transforms the given set of values with the given function and returns
+// the result or an error raised from the transform func.
+// TODO: Replace this with an iterator after upgrading to Go 1.23.
+func BulkTransformError[I, O any](items []I, transform func(I) (O, error)) ([]O, error) {
+	result := make([]O, len(items))
+
+	for i, item := range items {
+		transformed, err := transform(item)
+		if err != nil {
+			return nil, fmt.Errorf("failed to transform item: %w", err)
+		}
+
+		result[i] = transformed
+	}
+
+	return result, nil
+}

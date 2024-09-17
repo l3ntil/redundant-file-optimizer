@@ -24,7 +24,6 @@ type Optimizer struct {
 
 	includePatterns []*regexp.Regexp
 	excludePatterns []*regexp.Regexp
-	sharedDirectory string
 	parallelLimit   int
 	noCache         bool
 	logger          *slog.Logger
@@ -44,9 +43,8 @@ func NewOptimizer(targetPath string, options ...Option) (*Optimizer, error) {
 	}
 
 	result := &Optimizer{
-		targetPath:      targetPathAbs,
-		sharedDirectory: DefaultSharedDirectory,
-		parallelLimit:   DefaultParallelLimit,
+		targetPath:    targetPathAbs,
+		parallelLimit: DefaultParallelLimit,
 		logger: slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{
 			Level: slog.LevelInfo,
 		})),
@@ -79,12 +77,7 @@ func (o *Optimizer) initData() error {
 	return nil
 }
 
-// GetSharedPath returns the path to the shared file directory.
-func (o *Optimizer) GetSharedPath() string {
-	return filepath.Join(o.targetPath, o.sharedDirectory)
-}
-
 // GetDataFilePath returns the path to the data file.
 func (o *Optimizer) GetDataFilePath() string {
-	return filepath.Join(o.GetSharedPath(), DataFileName)
+	return filepath.Join(o.targetPath, DataFileName)
 }

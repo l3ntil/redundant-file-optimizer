@@ -1,28 +1,10 @@
 package optimizer
 
 import (
-	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 )
-
-func TestSHA256_GetSharedPath(t *testing.T) {
-	require.Equal(
-		t,
-		filepath.Join("61", "69", "61", "69", "6162636465666768696a6b6c6d6e6f706162636465666768696a6b6c6d6e6f70"),
-		FileHash{
-			0x61, 0x62, 0x63, 0x64,
-			0x65, 0x66, 0x67, 0x68,
-			0x69, 0x6A, 0x6B, 0x6C,
-			0x6D, 0x6E, 0x6F, 0x70,
-			0x61, 0x62, 0x63, 0x64,
-			0x65, 0x66, 0x67, 0x68,
-			0x69, 0x6A, 0x6B, 0x6C,
-			0x6D, 0x6E, 0x6F, 0x70,
-		}.GetSharedFilePath(),
-	)
-}
 
 func TestSHA256_FileHashFromString(t *testing.T) {
 	result, err := FileHashFromString("e48196ff3e564bc8446c751412b0a3995a2d12fcf0f09a507ec1172efd5b01af")
