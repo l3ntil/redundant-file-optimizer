@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"gitlab.com/l3ntil/redundant-file-optimizer/pkg/optimizer/sysfile"
 	"gitlab.com/l3ntil/redundant-file-optimizer/pkg/util"
@@ -39,13 +40,11 @@ func (o *Optimizer) Restore() error {
 			continue
 		}
 
-		filePathsRel := util.BulkTransform(filePaths, func(path string) string {
-			return filepath.Join(o.targetPath, path)
-		})
+		referenceFile, remainingFilesIter := util.IterFirst(
+			util.IterMap(slices.Values(filePaths), o.relativeToTarget),
+		)
 
-		referenceFilePath := filePathsRel[0]
-
-		for _, filePath := range filePathsRel[1:] {
+		for filePath := range remainingFilesIter {
 			restoreGroup.Go(func() error {
 				o.logger.Debug(
 					"Restoring file",
@@ -56,9 +55,9 @@ func (o *Optimizer) Restore() error {
 					return fmt.Errorf("failed to remove link %s: %w", filePath, err)
 				}
 
-				sharedFile, err := os.Open(referenceFilePath)
+				sharedFile, err := os.Open(referenceFile)
 				if err != nil {
-					return fmt.Errorf("failed to open shared file at %s: %w", referenceFilePath, err)
+					return fmt.Errorf("failed to open shared file at %s: %w", referenceFile, err)
 				}
 				defer sharedFile.Close()
 
@@ -71,7 +70,7 @@ func (o *Optimizer) Restore() error {
 				if _, err := io.Copy(newFile, sharedFile); err != nil {
 					return fmt.Errorf(
 						"failed to copy from shared file (%s) to new file (%s): %w",
-						referenceFilePath,
+						referenceFile,
 						filePath,
 						err,
 					)
@@ -110,23 +109,20 @@ func (o *Optimizer) Restore() error {
 // validateRestore validates that all files in data have been properly restored.
 func (o *Optimizer) validateRestore() error {
 	o.data.SharedFilesLock.RLock()
+	defer o.data.SharedFilesLock.RUnlock()
 
-	toValidate := util.BulkTransform(o.data.SharedFiles)
-	for _, files := range o.data.SharedFiles {
-		for _, file := range files {
-			toValidate = append(toValidate, filepath.Join(o.targetPath, file))
+	for _, filePaths := range o.data.SharedFiles {
+		filePathsRel := util.IterMap(slices.Values(filePaths), o.relativeToTarget)
+
+		unique, err := sysfile.AreFilesUnique(filePathsRel)
+		if err != nil {
+			return fmt.Errorf("failed to check if files are unique: %w", err)
 		}
-	}
 
-	o.data.SharedFilesLock.RUnlock()
+		if !unique {
+			return fmt.Errorf("files are not unique")
+		}
 
-	unique, err := sysfile.AreFilesUnique(toValidate...)
-	if err != nil {
-		return fmt.Errorf("failed to check if files are unique: %w", err)
-	}
-
-	if !unique {
-		return fmt.Errorf("files are not unique")
 	}
 
 	return nil

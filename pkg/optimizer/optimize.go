@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"gitlab.com/l3ntil/redundant-file-optimizer/pkg/optimizer/sysfile"
@@ -185,23 +186,22 @@ func (o *Optimizer) applyLinks() error {
 				"files", filePaths,
 			)
 
-			if len(filePaths) < 1 {
-				return fmt.Errorf("expected a non-zero number of file paths for hash %s", hash)
-			}
+			// The reference file is arbitrarily picked to be the first file in the iterator
+			referenceFile, remainingFilesIter := util.IterFirst(
+				util.IterMap(slices.Values(filePaths), o.relativeToTarget),
+			)
 
-			filePathsRel := util.BulkTransform(filePaths, func(path string) string {
-				return filepath.Join(o.targetPath, path)
-			})
-
-			// Use the first file eas the reference volume
-			referenceFilePath := filePathsRel[0]
-
-			divergentFiles, err := sysfile.GetDivergentFiles(referenceFilePath, filePathsRel[1:]...)
+			// Link divergent files
+			divergentFileIter, err := sysfile.GetDivergentFiles(referenceFile, remainingFilesIter)
 			if err != nil {
-				return fmt.Errorf("failed to get divergent files: %w", err)
+				return fmt.Errorf("failed to get divergent files")
 			}
 
-			for _, targetFile := range divergentFiles {
+			for targetFile, err := range divergentFileIter {
+				if err != nil {
+					return fmt.Errorf("failed to check file divergence: %w", err)
+				}
+
 				o.logger.Debug(
 					"Linking divergent file",
 					"file", targetFile,
@@ -212,8 +212,8 @@ func (o *Optimizer) applyLinks() error {
 					return fmt.Errorf("failed to remove file %s: %w", targetFile, err)
 				}
 
-				if err := os.Link(referenceFilePath, targetFile); err != nil {
-					return fmt.Errorf("failed to create link %s -> %s: %w", referenceFilePath, targetFile, err)
+				if err := os.Link(referenceFile, targetFile); err != nil {
+					return fmt.Errorf("failed to create link %s -> %s: %w", referenceFile, targetFile, err)
 				}
 
 				if !o.noCache {
@@ -240,6 +240,7 @@ func (o *Optimizer) applyLinks() error {
 						Updated: targetFileInfo.ModTime(),
 					}
 					o.data.FileCacheLock.Unlock()
+					o.logger.Debug("DONE")
 				}
 			}
 
@@ -262,25 +263,29 @@ func (o *Optimizer) validateLinks() error {
 	o.data.SharedFilesLock.RLock()
 
 	for hash, filePaths := range o.data.SharedFiles {
-		referenceFilePath := filepath.Join(o.targetPath, filePaths[0])
-
-		filePaths := util.BulkTransform(filePaths, func(file string) string {
-			return filepath.Join(o.targetPath, file)
-		})
-
 		o.logger.Debug(
 			"Validating linked filePaths",
 			"hash", hash.String(),
 			"filePaths", filePaths,
 		)
 
-		divergentFiles, err := sysfile.GetDivergentFiles(referenceFilePath, filePaths[1:]...)
+		// The reference file is arbitrarily picked to be the first file in the iterator
+		referenceFile, remainingFilesIter := util.IterFirst(
+			util.IterMap(slices.Values(filePaths), o.relativeToTarget),
+		)
+
+		// Link divergent files
+		divergentFileIter, err := sysfile.GetDivergentFiles(referenceFile, remainingFilesIter)
 		if err != nil {
-			return fmt.Errorf("failed to get divergent filePaths: %w", err)
+			return fmt.Errorf("failed to get divergent files")
 		}
 
-		if len(divergentFiles) > 0 {
-			return fmt.Errorf("got divergent filePaths: %s", strings.Join(divergentFiles, ", "))
+		for _, err := range divergentFileIter {
+			if err != nil {
+				return fmt.Errorf("failed to check file divergence: %w", err)
+			}
+
+			return fmt.Errorf("got divergent file paths: %s", strings.Join(filePaths, ", "))
 		}
 	}
 

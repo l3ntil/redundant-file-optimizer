@@ -43,7 +43,7 @@ func NewOptimizer(targetPath string, options ...Option) (*Optimizer, error) {
 		targetPath:    targetPathAbs,
 		parallelLimit: DefaultParallelLimit,
 		logger: slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{
-			Level: slog.LevelInfo,
+			Level: slog.LevelDebug,
 		})),
 	}
 
@@ -77,4 +77,9 @@ func (o *Optimizer) initData() error {
 // GetDataFilePath returns the path to the data file.
 func (o *Optimizer) GetDataFilePath() string {
 	return filepath.Join(o.targetPath, DataFileName)
+}
+
+// relativeToTarget returns the given path relative to the optimizer's target path.
+func (o *Optimizer) relativeToTarget(path string) string {
+	return filepath.Join(o.targetPath, path)
 }
