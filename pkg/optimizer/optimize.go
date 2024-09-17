@@ -240,7 +240,6 @@ func (o *Optimizer) applyLinks() error {
 						Updated: targetFileInfo.ModTime(),
 					}
 					o.data.FileCacheLock.Unlock()
-					o.logger.Debug("DONE")
 				}
 			}
 
