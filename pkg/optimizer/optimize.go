@@ -11,9 +11,7 @@ import (
 	"strings"
 
 	"gitlab.com/l3ntil/redundant-file-optimizer/pkg/optimizer/sysfile"
-
 	"gitlab.com/l3ntil/redundant-file-optimizer/pkg/util"
-
 	"golang.org/x/sync/errgroup"
 )
 
@@ -94,7 +92,7 @@ func (o *Optimizer) buildFileHashMap() error {
 				cacheEntry, ok := o.data.FileCache[relPath]
 				o.data.FileCacheLock.RUnlock()
 
-				if ok && cacheEntry.Updated.Equal(fileInfo.ModTime()) {
+				if ok && cacheEntry.MatchesFileInfo(fileInfo) {
 					// This file probably hasn't changed; use the cached hash
 					hash, err := FileHashFromString(cacheEntry.Hash)
 					if err != nil {
@@ -132,8 +130,9 @@ func (o *Optimizer) buildFileHashMap() error {
 					// Register this file the cache
 					o.data.FileCacheLock.Lock()
 					o.data.FileCache[relPath] = fileCacheEntry{
-						Updated: fileInfo.ModTime(),
 						Hash:    hash.String(),
+						Size:    fileInfo.Size(),
+						Updated: fileInfo.ModTime(),
 					}
 					o.data.FileCacheLock.Unlock()
 				}
@@ -236,8 +235,9 @@ func (o *Optimizer) applyLinks() error {
 
 					o.data.FileCacheLock.Lock()
 					o.data.FileCache[targetFileRel] = fileCacheEntry{
-						Updated: targetFileInfo.ModTime(),
 						Hash:    hashString,
+						Size:    targetFileInfo.Size(),
+						Updated: targetFileInfo.ModTime(),
 					}
 					o.data.FileCacheLock.Unlock()
 				}

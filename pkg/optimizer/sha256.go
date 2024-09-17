@@ -6,14 +6,6 @@ import (
 	"fmt"
 )
 
-const (
-	// SharedPathSegmentCount is the number of segments to use when creating a shared path.
-	SharedPathSegmentCount = 4
-
-	// SharedPathSegmentLength is the length of each path segment to use when creating a shared path.
-	SharedPathSegmentLength = 2
-)
-
 // FileHash represents the hash of a single file.
 type FileHash [sha256.Size]byte
 

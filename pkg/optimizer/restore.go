@@ -6,10 +6,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"gitlab.com/l3ntil/redundant-file-optimizer/pkg/util"
-
 	"gitlab.com/l3ntil/redundant-file-optimizer/pkg/optimizer/sysfile"
-
+	"gitlab.com/l3ntil/redundant-file-optimizer/pkg/util"
 	"golang.org/x/sync/errgroup"
 )
 

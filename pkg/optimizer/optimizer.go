@@ -10,9 +10,6 @@ import (
 )
 
 const (
-	// DefaultSharedDirectory is the default directory where shared files are stored.
-	DefaultSharedDirectory = "rfo-shared"
-
 	// DefaultParallelLimit is the maximum number of concurrent goroutines that can be used for a
 	// single operation.
 	DefaultParallelLimit = 8

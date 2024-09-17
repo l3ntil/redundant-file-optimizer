@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -182,29 +181,31 @@ func TestOptimizer_Cache(t *testing.T) {
 	require.NoError(t, optimizer.Optimize())
 
 	// Ensure the file was cached
-	cacheUpdated := optimizer.data.FileCache[targetFilePathRel].Updated
-	require.NotEmpty(t, cacheUpdated)
+	cacheEntry := optimizer.data.FileCache[targetFilePathRel]
+	cacheEntryLastUpdated := cacheEntry.Updated
+
 	require.Equal(
 		t,
 		"ed2456914e48c1e17b7bd922177291ef8b7f553edf1b1f66b6fc1a076524b22f",
-		optimizer.data.FileCache[filepath.Join("bar", "blah.txt")].Hash,
+		cacheEntry.Hash,
 	)
+	require.Equal(t, int64(9), cacheEntry.Size)
+	require.NotEmpty(t, cacheEntryLastUpdated)
 
+	// Optimize the directory again
 	require.NoError(t, optimizer.Optimize())
 
 	// Ensure the file cache was unchanged (and by extension used)
-	require.Equal(t, cacheUpdated, optimizer.data.FileCache[targetFilePathRel].Updated)
+	cacheEntry = optimizer.data.FileCache[targetFilePathRel]
 	require.Equal(
 		t,
 		"ed2456914e48c1e17b7bd922177291ef8b7f553edf1b1f66b6fc1a076524b22f",
-		optimizer.data.FileCache[filepath.Join("bar", "blah.txt")].Hash,
+		cacheEntry.Hash,
 	)
+	require.Equal(t, int64(9), cacheEntry.Size)
+	require.Equal(t, cacheEntryLastUpdated, cacheEntry.Updated)
 
 	// Wait and update the file
-
-	// Evil hack to artificially delay the Updated timestamp
-	time.Sleep(time.Millisecond)
-
 	f, err := os.OpenFile(filepath.Join(targetPath, targetFilePathRel), os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0o777)
 	require.NoError(t, err)
 
@@ -215,10 +216,13 @@ func TestOptimizer_Cache(t *testing.T) {
 	require.NoError(t, optimizer.Optimize())
 
 	// Ensure the file cache was updated
-	require.NotEqual(t, cacheUpdated, optimizer.data.FileCache[targetFilePathRel].Updated)
+	cacheEntry = optimizer.data.FileCache[targetFilePathRel]
+
 	require.Equal(
 		t,
 		"225eadbdc45d0de502c53b081cc9393fd560b48f196906eb10981bd033c5ca6c",
-		optimizer.data.FileCache[filepath.Join("bar", "blah.txt")].Hash,
+		cacheEntry.Hash,
 	)
+	require.NotEmpty(t, cacheEntry.Updated)
+	require.Equal(t, int64(15), cacheEntry.Size)
 }

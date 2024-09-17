@@ -3,6 +3,7 @@ package optimizer
 import (
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"os"
 	"slices"
 	"sync"
@@ -10,6 +11,7 @@ import (
 )
 
 const (
+	// DataFileName is the name of the core data file for an optimizer.
 	DataFileName = "rfo-data.json"
 )
 
@@ -26,8 +28,9 @@ type data struct {
 
 // fileCacheEntry represents a file's state during the previous optimization.
 type fileCacheEntry struct {
-	Updated time.Time `json:"updated"`
 	Hash    string    `json:"hash"`
+	Size    int64     `json:"size"`
+	Updated time.Time `json:"updated"`
 }
 
 // SharedFileMap represents a mapping between shared file hashes and their corresponding
@@ -160,4 +163,10 @@ func (d *data) RegisterSharedFile(hash FileHash, path string) {
 	}
 
 	d.SharedFiles[hash] = append(d.SharedFiles[hash], path)
+}
+
+// MatchesFileInfo returns whether the fs.FileInfo matches this cache entry.
+// i.e. If the cache is still valid for the given file.
+func (f fileCacheEntry) MatchesFileInfo(fileInfo fs.FileInfo) bool {
+	return f.Size == fileInfo.Size() && f.Updated.Equal(fileInfo.ModTime())
 }
