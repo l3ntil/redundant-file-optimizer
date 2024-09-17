@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -199,7 +200,11 @@ func TestOptimizer_Cache(t *testing.T) {
 		optimizer.data.FileCache[filepath.Join("bar", "blah.txt")].Hash,
 	)
 
-	// Update the file
+	// Wait and update the file
+
+	// Evil hack to artificially delay the Updated timestamp
+	time.Sleep(time.Millisecond)
+
 	f, err := os.OpenFile(filepath.Join(targetPath, targetFilePathRel), os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0o777)
 	require.NoError(t, err)
 
