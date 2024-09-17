@@ -55,14 +55,6 @@ func TestOptimizer_Optimize(t *testing.T) {
 
 	RequireFileContent(t, filepath.Join(targetPath, "foo", "asdfasdf"), []byte("asdnjkasnfjks"))
 	RequireFileContent(t, filepath.Join(targetPath, "foo", "blah.txt"), []byte("sdfsdfsdf"))
-
-	require.Equal(
-		t,
-		"ed2456914e48c1e17b7bd922177291ef8b7f553edf1b1f66b6fc1a076524b22f",
-		optimizer.data.FileCache["bar/blah.txt"].Hash,
-	)
-
-	require.NotEmpty(t, optimizer.data.FileCache["bar/blah.txt"].Updated)
 }
 
 func TestOptimizer_Idempotent(t *testing.T) {
@@ -178,6 +170,7 @@ func TestOptimizer_OptimizeWithExcludes(t *testing.T) {
 
 func TestOptimizer_Cache(t *testing.T) {
 	targetPath := t.TempDir()
+	targetFilePathRel := filepath.Join("bar", "blah.txt")
 
 	fixtures.CreateBasic(t, targetPath)
 	optimizer, err := NewOptimizer(
@@ -188,16 +181,26 @@ func TestOptimizer_Cache(t *testing.T) {
 	require.NoError(t, optimizer.Optimize())
 
 	// Ensure the file was cached
-	cacheUpdated := optimizer.data.FileCache["bar/blah.txt"].Updated
+	cacheUpdated := optimizer.data.FileCache[targetFilePathRel].Updated
 	require.NotEmpty(t, cacheUpdated)
+	require.Equal(
+		t,
+		"ed2456914e48c1e17b7bd922177291ef8b7f553edf1b1f66b6fc1a076524b22f",
+		optimizer.data.FileCache[filepath.Join("bar", "blah.txt")].Hash,
+	)
 
 	require.NoError(t, optimizer.Optimize())
 
 	// Ensure the file cache was unchanged (and by extension used)
-	require.Equal(t, cacheUpdated, optimizer.data.FileCache["bar/blah.txt"].Updated)
+	require.Equal(t, cacheUpdated, optimizer.data.FileCache[targetFilePathRel].Updated)
+	require.Equal(
+		t,
+		"ed2456914e48c1e17b7bd922177291ef8b7f553edf1b1f66b6fc1a076524b22f",
+		optimizer.data.FileCache[filepath.Join("bar", "blah.txt")].Hash,
+	)
 
 	// Update the file
-	f, err := os.OpenFile(filepath.Join(targetPath, "bar/blah.txt"), os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0o777)
+	f, err := os.OpenFile(filepath.Join(targetPath, targetFilePathRel), os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0o777)
 	require.NoError(t, err)
 
 	_, err = f.WriteString("foobar")
@@ -207,5 +210,10 @@ func TestOptimizer_Cache(t *testing.T) {
 	require.NoError(t, optimizer.Optimize())
 
 	// Ensure the file cache was updated
-	require.NotEqual(t, cacheUpdated, optimizer.data.FileCache["bar/blah.txt"].Updated)
+	require.NotEqual(t, cacheUpdated, optimizer.data.FileCache[targetFilePathRel].Updated)
+	require.Equal(
+		t,
+		"225eadbdc45d0de502c53b081cc9393fd560b48f196906eb10981bd033c5ca6c",
+		optimizer.data.FileCache[filepath.Join("bar", "blah.txt")].Hash,
+	)
 }
