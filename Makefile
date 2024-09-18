@@ -17,7 +17,7 @@ format: $(GOLINES) $(GOFUMPT)
 
 .PHONY: test
 test:
-	@go test -v ./...
+	@go test ./...
 
 .PHONY: tidy
 tidy:

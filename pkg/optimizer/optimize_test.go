@@ -6,9 +6,9 @@ import (
 	"regexp"
 	"testing"
 
-	"github.com/stretchr/testify/require"
+	"gitlab.com/l3ntil/redundant-file-optimizer/pkg/fixtures"
 
-	"gitlab.com/l3ntil/redundant-file-optimizer/pkg/optimizer/fixtures"
+	"github.com/stretchr/testify/require"
 )
 
 func TestOptimizer_Optimize(t *testing.T) {
