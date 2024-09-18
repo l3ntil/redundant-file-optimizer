@@ -35,7 +35,7 @@ var app = &cli.App{
 			Value:   "warn",
 		},
 	},
-	Action: func(ctx *cli.Context) error {
+	Before: func(ctx *cli.Context) error {
 		loggerHandlerOptions := &slog.HandlerOptions{
 			Level: slog.LevelInfo,
 		}

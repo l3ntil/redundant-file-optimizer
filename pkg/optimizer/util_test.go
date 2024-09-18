@@ -1,6 +1,7 @@
 package optimizer
 
 import (
+	"errors"
 	"os"
 	"testing"
 
@@ -18,4 +19,16 @@ func RequireFileContent(t *testing.T, path string, expectedContent []byte) {
 	require.NoError(t, err)
 
 	require.Equal(t, expectedContent, content)
+}
+
+// RequireFileExists requires that the file at the given path exist
+func RequireFileExists(t *testing.T, path string) {
+	_, err := os.Stat(path)
+	require.Falsef(t, errors.Is(err, os.ErrNotExist), "file %s does not exist", path)
+}
+
+// RequireFileNotExists requires that the file at the given path doesn't exist.
+func RequireFileNotExists(t *testing.T, path string) {
+	_, err := os.Stat(path)
+	require.Truef(t, errors.Is(err, os.ErrNotExist), "file %s exists", path)
 }

@@ -1,10 +1,10 @@
 package optimizer
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"slices"
 
 	"gitlab.com/l3ntil/redundant-file-optimizer/pkg/optimizer/sysfile"
@@ -12,25 +12,12 @@ import (
 	"golang.org/x/sync/errgroup"
 )
 
-const (
-	// restorePath is the name of a path where files should temporarily be linked during restoration.
-	restorePath = ".rfo-restore"
-)
-
 // Restore restores a path to its pre-optimized state.
 func (o *Optimizer) Restore() error {
-	o.logger.Info("Restoring filePaths from links")
+	o.logger.Info("Restoring file paths from links")
 
 	var restoreGroup errgroup.Group
 	restoreGroup.SetLimit(o.parallelLimit)
-
-	restorePathRel := filepath.Join(o.targetPath, restorePath)
-
-	o.logger.Debug("Creating restore directory", "path", restorePathRel)
-
-	if err := os.MkdirAll(restorePathRel, 0o700); err != nil {
-		return fmt.Errorf("failed to create restore directory %s: %w", restorePathRel, err)
-	}
 
 	o.data.SharedFilesLock.RLock()
 
@@ -98,9 +85,15 @@ func (o *Optimizer) Restore() error {
 
 	o.data.SharedFilesLock.Unlock()
 
-	// We don't defer this to reduce the chances of data loss in the event of an error
-	if err := os.RemoveAll(restorePathRel); err != nil {
-		return fmt.Errorf("failed to remove restore directory %s: %w", restorePathRel, err)
+	dataFilePath := o.GetDataFilePath()
+
+	if _, err := os.Stat(dataFilePath); errors.Is(err, os.ErrNotExist) {
+		// Nothing to do here
+		return nil
+	}
+
+	if err := os.Remove(dataFilePath); err != nil {
+		return fmt.Errorf("failed to delete data file: %w", err)
 	}
 
 	return nil
