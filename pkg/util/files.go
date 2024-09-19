@@ -30,6 +30,7 @@ func CopyFile(fromPath string, toPath string) error {
 	if err != nil {
 		return fmt.Errorf("failed to open file %s for writing: %w", toPath, err)
 	}
+	defer toFile.Close()
 
 	fromFile, err := os.Open(fromPath)
 	if err != nil {
