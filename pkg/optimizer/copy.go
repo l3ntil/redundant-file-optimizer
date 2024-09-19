@@ -46,7 +46,16 @@ func (o *Optimizer) Copy(toPath string, newOptimizerOptions ...Option) (*Optimiz
 		return nil, fmt.Errorf("failed to copy non-shared files: %w", err)
 	}
 
-	return NewOptimizer(toPath, newOptimizerOptions...)
+	result, err := NewOptimizer(toPath, newOptimizerOptions...)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create new optimizer for cloned directory: %w", err)
+	}
+
+	if err := result.validateLinks(); err != nil {
+		return nil, fmt.Errorf("failed to validate links: %w", err)
+	}
+
+	return result, nil
 }
 
 // copySharedFiles copies all shared files to the given path, avoiding writing
@@ -141,6 +150,12 @@ func (o *Optimizer) copyNonSharedFiles(toPath string) error {
 		if _, err := os.Stat(newPath); !errors.Is(err, os.ErrNotExist) {
 			return nil
 		}
+
+		o.logger.Debug(
+			"Copying non-shared file",
+			"from", path,
+			"to", newPath,
+		)
 
 		if err := util.CopyFile(path, newPath); err != nil {
 			return fmt.Errorf("failed to copy file %s to %s: %w", path, newPath, err)

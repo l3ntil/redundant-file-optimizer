@@ -263,9 +263,9 @@ func (o *Optimizer) validateLinks() error {
 
 	for hash, filePaths := range o.data.SharedFiles {
 		o.logger.Debug(
-			"Validating linked filePaths",
+			"Validating linked file paths",
 			"hash", hash.String(),
-			"filePaths", filePaths,
+			"file paths", filePaths,
 		)
 
 		// The reference file is arbitrarily picked to be the first file in the iterator
