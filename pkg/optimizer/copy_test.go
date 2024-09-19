@@ -28,6 +28,8 @@ func TestOptimizer_Copy(t *testing.T) {
 			filepath.Join(path, "bar", "wowcool"),
 			filepath.Join(path, "baz", "hu"),
 		)
+
+		RequireFileExists(t, filepath.Join(path, DataFileName))
 	}
 
 	tempPath := t.TempDir()
@@ -48,5 +50,6 @@ func TestOptimizer_Copy(t *testing.T) {
 	_, err = o.Copy(newPath)
 	require.NoError(t, err)
 
+	validate(oldPath)
 	validate(newPath)
 }
