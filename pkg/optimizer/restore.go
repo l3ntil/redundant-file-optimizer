@@ -3,7 +3,6 @@ package optimizer
 import (
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"slices"
 
@@ -42,25 +41,8 @@ func (o *Optimizer) Restore() error {
 					return fmt.Errorf("failed to remove link %s: %w", filePath, err)
 				}
 
-				sharedFile, err := os.Open(referenceFile)
-				if err != nil {
-					return fmt.Errorf("failed to open shared file at %s: %w", referenceFile, err)
-				}
-				defer sharedFile.Close()
-
-				newFile, err := os.Create(filePath)
-				if err != nil {
-					return fmt.Errorf("failed to create file %s: %w", filePath, err)
-				}
-				defer newFile.Close()
-
-				if _, err := io.Copy(newFile, sharedFile); err != nil {
-					return fmt.Errorf(
-						"failed to copy from shared file (%s) to new file (%s): %w",
-						referenceFile,
-						filePath,
-						err,
-					)
+				if err := util.CopyFile(referenceFile, filePath); err != nil {
+					return fmt.Errorf("failed to copy file %s to %s: %w", referenceFile, filePath, err)
 				}
 
 				return nil
