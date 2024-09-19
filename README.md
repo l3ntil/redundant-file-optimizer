@@ -1,7 +1,6 @@
 # redundant-file-optimizer (RFO)
 
-A CLI utility to conserve space in directories with large amounts of duplicate data by
-identifying duplicate files and creating shared file objects.
+A CLI utility to conserve space in directories by reusing underlying file objects across duplicate files.
 
 ## Installation
 
