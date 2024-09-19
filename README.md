@@ -52,14 +52,16 @@ OPTIONS:
 ### Restoring a Directory
 
 ```shell
-redundant-file-optimizer restore - Restore an optimized directory to an unoptimized state.
+NAME:
+   redundant-file-optimizer restore - Restore an optimized directory to an unoptimized state.
 
 USAGE:
    redundant-file-optimizer restore [command options]
 
 OPTIONS:
-   --directory value, -d value  The directory to run this operation against.
-   --help, -h                   show help
+   --directory value, -d value       The directory to run this operation against.
+   --parallel-limit value, -p value  The maximum number of concurrent operations that can run at a time. (default: 8)
+   --help, -h                        show help
 ```
 
 ### Copying an Optimized Directory
