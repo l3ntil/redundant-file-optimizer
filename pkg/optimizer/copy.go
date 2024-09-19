@@ -139,27 +139,31 @@ func (o *Optimizer) copyNonSharedFiles(toPath string) error {
 			return nil
 		}
 
-		pathRelative, err := filepath.Rel(o.targetPath, path)
-		if err != nil {
-			return fmt.Errorf("failed to get relative path between %s and %s: %w", o.targetPath, path, err)
-		}
+		copyGroup.Go(func() error {
+			pathRelative, err := filepath.Rel(o.targetPath, path)
+			if err != nil {
+				return fmt.Errorf("failed to get relative path between %s and %s: %w", o.targetPath, path, err)
+			}
 
-		newPath := filepath.Join(toPath, pathRelative)
+			newPath := filepath.Join(toPath, pathRelative)
 
-		// This file already exists; assume it's a shared file
-		if _, err := os.Stat(newPath); !errors.Is(err, os.ErrNotExist) {
+			// This file already exists; assume it's a shared file
+			if _, err := os.Stat(newPath); !errors.Is(err, os.ErrNotExist) {
+				return nil
+			}
+
+			o.logger.Debug(
+				"Copying non-shared file",
+				"from", path,
+				"to", newPath,
+			)
+
+			if err := util.CopyFile(path, newPath); err != nil {
+				return fmt.Errorf("failed to copy file %s to %s: %w", path, newPath, err)
+			}
+
 			return nil
-		}
-
-		o.logger.Debug(
-			"Copying non-shared file",
-			"from", path,
-			"to", newPath,
-		)
-
-		if err := util.CopyFile(path, newPath); err != nil {
-			return fmt.Errorf("failed to copy file %s to %s: %w", path, newPath, err)
-		}
+		})
 
 		return nil
 	})
