@@ -126,6 +126,10 @@ func (o *Optimizer) copyNonSharedFiles(toPath string) error {
 	copyGroup.SetLimit(o.parallelLimit)
 
 	err := filepath.Walk(o.targetPath, func(path string, info fs.FileInfo, err error) error {
+		if info.IsDir() {
+			return nil
+		}
+
 		pathRelative, err := filepath.Rel(o.targetPath, path)
 		if err != nil {
 			return fmt.Errorf("failed to get relative path between %s and %s: %w", o.targetPath, path, err)
