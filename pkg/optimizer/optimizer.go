@@ -43,7 +43,7 @@ func NewOptimizer(targetPath string, options ...Option) (*Optimizer, error) {
 		targetPath:    targetPathAbs,
 		parallelLimit: DefaultParallelLimit,
 		logger: slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{
-			Level: slog.LevelDebug,
+			Level: slog.LevelInfo,
 		})),
 	}
 

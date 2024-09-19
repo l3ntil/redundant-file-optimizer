@@ -1,6 +1,7 @@
 package main
 
 import (
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -8,7 +9,8 @@ import (
 )
 
 func TestSmoke(t *testing.T) {
-	targetPath := t.TempDir()
+	tempPath := t.TempDir()
+	targetPath := filepath.Join(tempPath, "old")
 	fixtures.CreateBasic(t, targetPath)
 
 	require.NoError(
@@ -36,6 +38,20 @@ func TestSmoke(t *testing.T) {
 				"debug",
 				"restore",
 				"-d", targetPath,
+			},
+		),
+	)
+
+	require.NoError(
+		t,
+		app.Run(
+			[]string{
+				"redundant-file-optimizer",
+				"-l",
+				"debug",
+				"copy",
+				"-i", targetPath,
+				"-o", filepath.Join(tempPath, "new"),
 			},
 		),
 	)
