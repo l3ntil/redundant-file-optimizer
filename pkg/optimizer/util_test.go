@@ -5,6 +5,8 @@ import (
 	"os"
 	"testing"
 
+	"gitlab.com/l3ntil/redundant-file-optimizer/pkg/optimizer/sysfile"
+
 	"github.com/stretchr/testify/require"
 )
 
@@ -31,4 +33,21 @@ func RequireFileExists(t *testing.T, path string) {
 func RequireFileNotExists(t *testing.T, path string) {
 	_, err := os.Stat(path)
 	require.Truef(t, errors.Is(err, os.ErrNotExist), "file %s exists", path)
+}
+
+// RequireMutualFileID requires that all files at the given paths share the same
+// underlying file object.
+func RequireMutualFileID(t *testing.T, files ...string) {
+	var uniqueID *sysfile.UniqueID
+
+	for _, file := range files {
+		fileUniqueID, err := sysfile.GetUniqueID(file)
+		require.NoError(t, err)
+
+		if uniqueID == nil {
+			uniqueID = &fileUniqueID
+		}
+
+		require.Equal(t, *uniqueID, fileUniqueID)
+	}
 }

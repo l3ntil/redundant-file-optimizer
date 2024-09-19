@@ -9,6 +9,28 @@ The latest build of this project can be found attached to releases on the [Relea
 
 ## Usage
 
+```shell
+NAME:
+   redundant-file-optimizer - Optimize redundant files using symbolic links.
+
+USAGE:
+   redundant-file-optimizer [global options] command [command options]
+
+VERSION:
+   dev
+
+COMMANDS:
+   optimize  Optimize the files under the given directory.
+   restore   Restore an optimized directory to an unoptimized state.
+   copy, cp  Copy an optimized directory to a new path.
+   help, h   Shows a list of commands or help for one command
+
+GLOBAL OPTIONS:
+   --log-level value, -l value  The minimum level of logs to display. (default: "warn")
+   --help, -h                   show help
+   --version, -v                print the version
+```
+
 ### Optimizing a Directory
 
 **NOTE: Because hard linking shares the underlying INode, links to shared files will all be given the same permissions.**
@@ -41,6 +63,22 @@ OPTIONS:
    --help, -h                   show help
 ```
 
+### Copying an Optimized Directory
+
+```shell
+NAME:
+   redundant-file-optimizer copy - Copy an optimized directory to a new path.
+
+USAGE:
+   redundant-file-optimizer copy [command options]
+
+OPTIONS:
+   --parallel-limit value, -p value  The maximum number of concurrent operations that can run at a time. (default: 8)
+   --from value, -i value            The path of the optimized directory to copy.
+   --to value, -o value              The path to copy the optimized directory to.
+   --help, -h                        show help
+```
+
 ## Examples
 
 Optimize all files under the `my-files` directory:
@@ -59,4 +97,10 @@ Restore all files under the current directory:
 
 ```shell
 redundant-file-optimizer restore -d .
+```
+
+Copy the optimized directory at `/old` to a new optimized directory at `/mnt/mymount/new`:
+
+```shell
+redundant-file-optimizer copy -i /old -o /mnt/mymount/new
 ```

@@ -64,6 +64,7 @@ var app = &cli.App{
 	Commands: []*cli.Command{
 		commands.CommandOptimize(),
 		commands.CommandRestore(),
+		commands.CommandCopy(),
 	},
 }
 
