@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 )
 
 const (
@@ -77,6 +78,19 @@ func (o *Optimizer) initData() error {
 // GetDataFilePath returns the path to the data file.
 func (o *Optimizer) GetDataFilePath() string {
 	return filepath.Join(o.targetPath, DataFileName)
+}
+
+// Clone returns a new Optimizer with the same values as this optimizer.
+func (o *Optimizer) Clone() *Optimizer {
+	return &Optimizer{
+		targetPath:      o.targetPath,
+		parallelLimit:   o.parallelLimit,
+		noCache:         o.noCache,
+		logger:          o.logger,
+		data:            o.data.Clone(),
+		includePatterns: slices.Clone(o.includePatterns),
+		excludePatterns: slices.Clone(o.excludePatterns),
+	}
 }
 
 // relativeToTarget returns the given path relative to the optimizer's target path.
