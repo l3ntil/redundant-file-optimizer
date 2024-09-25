@@ -40,12 +40,21 @@ func NewOptimizer(targetPath string, options ...Option) (*Optimizer, error) {
 		return nil, fmt.Errorf("failed to get absolute path of target path %s: %w", targetPath, err)
 	}
 
+	logger := slog.New(
+		slog.NewJSONHandler(
+			os.Stderr,
+			&slog.HandlerOptions{
+				Level: slog.LevelInfo,
+			},
+		),
+	)
+
+	logger = logger.With("target_path", targetPathAbs)
+
 	result := &Optimizer{
 		targetPath:    targetPathAbs,
 		parallelLimit: DefaultParallelLimit,
-		logger: slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{
-			Level: slog.LevelInfo,
-		})),
+		logger:        logger,
 	}
 
 	for _, option := range options {

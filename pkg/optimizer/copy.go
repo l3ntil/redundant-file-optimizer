@@ -15,9 +15,7 @@ import (
 // Copy copies this optimizer to a new path and returns a new corresponding optimizer.
 // This is useful for situations where you want to use another drive as a buffer, etc.
 func (o *Optimizer) Copy(toPath string) (*Optimizer, error) {
-	copyLogger := o.logger.With("path", toPath)
-
-	copyLogger.Info("Ensuring copy target path exists")
+	o.logger.Info("Ensuring copy target path exists")
 	if err := os.MkdirAll(toPath, 0o700); err != nil {
 		return nil, fmt.Errorf("failed to create copy target path %s: %w", toPath, err)
 	}
@@ -31,12 +29,12 @@ func (o *Optimizer) Copy(toPath string) (*Optimizer, error) {
 		return nil, fmt.Errorf("path %s is not empty", toPath)
 	}
 
-	copyLogger.Info("Copying shared files to copy target path")
+	o.logger.Info("Copying shared files to copy target path")
 	if err := o.copySharedFiles(toPath); err != nil {
 		return nil, fmt.Errorf("failed to copy shared files: %w", err)
 	}
 
-	copyLogger.Info("Copying non-shared files to copy target path")
+	o.logger.Info("Copying non-shared files to copy target path")
 	if err := o.copyNonSharedFiles(toPath); err != nil {
 		return nil, fmt.Errorf("failed to copy non-shared files: %w", err)
 	}
@@ -44,7 +42,7 @@ func (o *Optimizer) Copy(toPath string) (*Optimizer, error) {
 	result := o.Clone()
 	result.targetPath = toPath
 
-	copyLogger.Info("Applying copied file information to new optimizer")
+	o.logger.Info("Applying copied file information to new optimizer")
 
 	result.data.FileCacheLock.Lock()
 
@@ -62,13 +60,15 @@ func (o *Optimizer) Copy(toPath string) (*Optimizer, error) {
 
 	result.data.FileCacheLock.Unlock()
 
-	copyLogger.Info("Writing data file to copied directory")
+	dataFilePath := result.GetDataFilePath()
+
+	o.logger.Info("Writing data file to copied directory", "data_file_path", dataFilePath)
 
 	if err := result.data.WriteToPath(result.GetDataFilePath()); err != nil {
 		return nil, fmt.Errorf("failed to write data file to copied directory")
 	}
 
-	copyLogger.Info("Validating copied links")
+	o.logger.Info("Validating copied links")
 
 	if err := result.validateLinks(); err != nil {
 		return nil, fmt.Errorf("failed to validate links: %w", err)
@@ -118,7 +118,6 @@ func (o *Optimizer) copySharedFiles(toPath string) error {
 
 				o.logger.Debug(
 					"Ensuring path exists",
-					"path", newFileParent,
 				)
 
 				if err := os.MkdirAll(newFileParent, oldFileParentInfo.Mode()); err != nil {
