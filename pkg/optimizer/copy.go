@@ -46,20 +46,21 @@ func (o *Optimizer) Copy(toPath string) (*Optimizer, error) {
 
 	copyLogger.Info("Applying copied file information to new optimizer")
 
-	result.data.FileCacheLock.RLock()
+	result.data.FileCacheLock.Lock()
 
 	for filePath, cacheEntry := range result.data.FileCache {
-		filePathRel := filepath.Join(result.targetPath, filePath)
-
-		fileInfo, err := os.Stat(filePathRel)
+		fileInfo, err := os.Stat(filepath.Join(toPath, filePath))
 		if err != nil {
-			return nil, fmt.Errorf("failed to stat %s: %w", filePathRel, err)
+			return nil, fmt.Errorf("failed to stat file %s: %w", filePath, err)
 		}
 
 		cacheEntry.Updated = fileInfo.ModTime()
+
+		// This is probably undefined behavior :)
+		result.data.FileCache[filePath] = cacheEntry
 	}
 
-	result.data.FileCacheLock.RUnlock()
+	result.data.FileCacheLock.Unlock()
 
 	copyLogger.Info("Writing data file to copied directory")
 
