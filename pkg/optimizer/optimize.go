@@ -30,7 +30,7 @@ func (o *Optimizer) Optimize() error {
 
 	dataFilePath := o.GetDataFilePath()
 
-	o.logger.Info("Writing data file", "path", dataFilePath)
+	o.logger.Info("Writing data file", "data_file_path", dataFilePath)
 
 	if err := o.data.WriteToPath(dataFilePath); err != nil {
 		return fmt.Errorf("failed to write data file to %s: %w", dataFilePath, err)
