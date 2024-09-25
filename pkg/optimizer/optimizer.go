@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 )
 
 const (
@@ -39,12 +40,21 @@ func NewOptimizer(targetPath string, options ...Option) (*Optimizer, error) {
 		return nil, fmt.Errorf("failed to get absolute path of target path %s: %w", targetPath, err)
 	}
 
+	logger := slog.New(
+		slog.NewJSONHandler(
+			os.Stderr,
+			&slog.HandlerOptions{
+				Level: slog.LevelInfo,
+			},
+		),
+	)
+
+	logger = logger.With("target_path", targetPathAbs)
+
 	result := &Optimizer{
 		targetPath:    targetPathAbs,
 		parallelLimit: DefaultParallelLimit,
-		logger: slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{
-			Level: slog.LevelInfo,
-		})),
+		logger:        logger,
 	}
 
 	for _, option := range options {
@@ -77,6 +87,19 @@ func (o *Optimizer) initData() error {
 // GetDataFilePath returns the path to the data file.
 func (o *Optimizer) GetDataFilePath() string {
 	return filepath.Join(o.targetPath, DataFileName)
+}
+
+// Clone returns a new Optimizer with the same values as this optimizer.
+func (o *Optimizer) Clone() *Optimizer {
+	return &Optimizer{
+		targetPath:      o.targetPath,
+		parallelLimit:   o.parallelLimit,
+		noCache:         o.noCache,
+		logger:          o.logger,
+		data:            o.data.Clone(),
+		includePatterns: slices.Clone(o.includePatterns),
+		excludePatterns: slices.Clone(o.excludePatterns),
+	}
 }
 
 // relativeToTarget returns the given path relative to the optimizer's target path.

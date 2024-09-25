@@ -14,13 +14,11 @@ import (
 
 // Copy copies this optimizer to a new path and returns a new corresponding optimizer.
 // This is useful for situations where you want to use another drive as a buffer, etc.
-func (o *Optimizer) Copy(toPath string, newOptimizerOptions ...Option) (*Optimizer, error) {
-	o.logger.Info("Ensuring copy target path exists", "path", toPath)
+func (o *Optimizer) Copy(toPath string) (*Optimizer, error) {
+	o.logger.Info("Ensuring copy target path exists")
 	if err := os.MkdirAll(toPath, 0o700); err != nil {
 		return nil, fmt.Errorf("failed to create copy target path %s: %w", toPath, err)
 	}
-
-	newDataFilePath := filepath.Join(toPath, DataFileName)
 
 	pathEmpty, err := util.PathIsEmpty(toPath)
 	if err != nil {
@@ -31,25 +29,46 @@ func (o *Optimizer) Copy(toPath string, newOptimizerOptions ...Option) (*Optimiz
 		return nil, fmt.Errorf("path %s is not empty", toPath)
 	}
 
-	o.logger.Info("Writing data file to copy target path", "path", newDataFilePath)
-	if err := o.data.WriteToPath(newDataFilePath); err != nil {
-		return nil, fmt.Errorf("failed to write new data file: %w", err)
-	}
-
-	o.logger.Info("Copying shared files to copy target path", "path", toPath)
+	o.logger.Info("Copying shared files to copy target path")
 	if err := o.copySharedFiles(toPath); err != nil {
 		return nil, fmt.Errorf("failed to copy shared files: %w", err)
 	}
 
-	o.logger.Info("Copying non-shared files to copy target path", "path", toPath)
+	o.logger.Info("Copying non-shared files to copy target path")
 	if err := o.copyNonSharedFiles(toPath); err != nil {
 		return nil, fmt.Errorf("failed to copy non-shared files: %w", err)
 	}
 
-	result, err := NewOptimizer(toPath, newOptimizerOptions...)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create new optimizer for cloned directory: %w", err)
+	result := o.Clone()
+	result.targetPath = toPath
+
+	o.logger.Info("Applying copied file information to new optimizer")
+
+	result.data.FileCacheLock.Lock()
+
+	for filePath, cacheEntry := range result.data.FileCache {
+		fileInfo, err := os.Stat(filepath.Join(toPath, filePath))
+		if err != nil {
+			return nil, fmt.Errorf("failed to stat file %s: %w", filePath, err)
+		}
+
+		cacheEntry.Updated = fileInfo.ModTime()
+
+		// This is probably undefined behavior :)
+		result.data.FileCache[filePath] = cacheEntry
 	}
+
+	result.data.FileCacheLock.Unlock()
+
+	dataFilePath := result.GetDataFilePath()
+
+	o.logger.Info("Writing data file to copied directory", "data_file_path", dataFilePath)
+
+	if err := result.data.WriteToPath(result.GetDataFilePath()); err != nil {
+		return nil, fmt.Errorf("failed to write data file to copied directory")
+	}
+
+	o.logger.Info("Validating copied links")
 
 	if err := result.validateLinks(); err != nil {
 		return nil, fmt.Errorf("failed to validate links: %w", err)
@@ -99,7 +118,6 @@ func (o *Optimizer) copySharedFiles(toPath string) error {
 
 				o.logger.Debug(
 					"Ensuring path exists",
-					"path", newFileParent,
 				)
 
 				if err := os.MkdirAll(newFileParent, oldFileParentInfo.Mode()); err != nil {

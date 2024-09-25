@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"slices"
 	"sync"
@@ -169,4 +170,14 @@ func (d *data) RegisterSharedFile(hash FileHash, path string) {
 // i.e. If the cache is still valid for the given file.
 func (f fileCacheEntry) MatchesFileInfo(fileInfo fs.FileInfo) bool {
 	return f.Size == fileInfo.Size() && f.Updated.Equal(fileInfo.ModTime())
+}
+
+// Clone returns a new Optimizer with the same values as this optimizer.
+func (d *data) Clone() *data {
+	return &data{
+		SharedFiles:     maps.Clone(d.SharedFiles),
+		SharedFilesLock: &sync.RWMutex{},
+		FileCache:       maps.Clone(d.FileCache),
+		FileCacheLock:   &sync.RWMutex{},
+	}
 }

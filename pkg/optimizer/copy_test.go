@@ -3,6 +3,7 @@ package optimizer
 import (
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"gitlab.com/l3ntil/redundant-file-optimizer/pkg/fixtures"
@@ -47,9 +48,15 @@ func TestOptimizer_Copy(t *testing.T) {
 	validate(oldPath)
 
 	// Second, copy the optimized file to the new directory and validate
-	_, err = o.Copy(newPath)
+
+	// Evil hack to artificially delay the update timestamp
+	time.Sleep(time.Millisecond * 100)
+
+	newOptimizer, err := o.Copy(newPath)
 	require.NoError(t, err)
 
 	validate(oldPath)
 	validate(newPath)
+
+	require.NotEqual(t, newOptimizer.data.FileCache, o.data.FileCache)
 }
