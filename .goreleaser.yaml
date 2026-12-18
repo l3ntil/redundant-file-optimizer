@@ -5,6 +5,7 @@ before:
 
 gitlab_urls:
   use_package_registry: true
+  use_job_token: true
 
 builds:
   - goos:
