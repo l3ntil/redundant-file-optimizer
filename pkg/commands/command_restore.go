@@ -1,10 +1,9 @@
 package commands
 
 import (
-	"fmt"
-	"log/slog"
+	"context"
 
-	"github.com/urfave/cli/v2"
+	"github.com/urfave/cli/v3"
 	"gitlab.com/l3ntil/redundant-file-optimizer/pkg/optimizer"
 )
 
@@ -17,24 +16,13 @@ func CommandRestore() *cli.Command {
 		Flags: []cli.Flag{
 			FlagDirectory,
 			FlagParallelLimit,
+			FlagDryRun,
+			FlagJSON,
 		},
 	}
 }
 
 // commandRestoreAction is the primary entrypoint for the restore command.
-func commandRestoreAction(ctx *cli.Context) error {
-	opt, err := optimizer.NewOptimizer(
-		ctx.Path(FlagNameDirectory),
-		optimizer.WithParallelLimit(ctx.Int(FlagNameParallelLimit)),
-		optimizer.WithLogger(ctx.Context.Value("logger").(*slog.Logger)),
-	)
-	if err != nil {
-		return fmt.Errorf("failed to create optimizer: %w", err)
-	}
-
-	if err := opt.Restore(); err != nil {
-		return fmt.Errorf("failed to restore directory: %w", err)
-	}
-
-	return nil
+func commandRestoreAction(ctx context.Context, cmd *cli.Command) error {
+	return run(ctx, cmd, cmd.String(FlagNameDirectory), "Restoring", (*optimizer.Optimizer).Restore)
 }

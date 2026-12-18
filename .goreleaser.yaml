@@ -1,8 +1,7 @@
 version: 2
 before:
   hooks:
-    - make tidy
-    - make tools
+    - go mod verify
 
 gitlab_urls:
   use_package_registry: true
@@ -18,12 +17,15 @@ builds:
       - "386"
     dir: .
     main: .
-    id: private-service-gateway
+    id: redundant-file-optimizer
+    ignore:
+      - goos: darwin
+        goarch: "386"
     ldflags:
       - '-s -w -X gitlab.com/l3ntil/redundant-file-optimizer/version.Version={{.Version}} -X gitlab.com/l3ntil/redundant-file-optimizer/version.ShortCommitSHA={{.ShortCommit}} -X gitlab.com/l3ntil/redundant-file-optimizer/version.FullCommitSHA={{.FullCommit}} -X gitlab.com/l3ntil/redundant-file-optimizer/version.Date={{.Date}}'
 
 archives:
-  - format: tar.gz
+  - formats: [tar.gz]
     name_template: >-
       {{ tolower .ProjectName }}_
       {{- tolower .Os }}_
@@ -33,7 +35,7 @@ archives:
       {{- if .Arm }}v{{ tolower .Arm }}{{ end }}
     format_overrides:
       - goos: windows
-        format: zip
+        formats: [zip]
     files:
       - "README.md"
       - "LICENSE"

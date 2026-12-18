@@ -2,6 +2,8 @@
 
 A CLI utility to conserve space in directories by reusing underlying file objects across duplicate files.
 
+If you're a BMS or IIDX player, you'll know exactly what this is for :)
+
 ## Installation
 
 The latest build of this project can be found attached to releases on the [Releases page](https://gitlab.com/l3ntil/redundant-file-optimizer/-/releases).
@@ -10,7 +12,7 @@ The latest build of this project can be found attached to releases on the [Relea
 
 ```shell
 NAME:
-   redundant-file-optimizer - Optimize redundant files using symbolic links.
+   redundant-file-optimizer - Optimize redundant files using hard links.
 
 USAGE:
    redundant-file-optimizer [global options] command [command options]
@@ -22,6 +24,7 @@ COMMANDS:
    optimize  Optimize the files under the given directory.
    restore   Restore an optimized directory to an unoptimized state.
    copy, cp  Copy an optimized directory to a new path.
+   verify    Check recorded links and hashes without modifying files.
    help, h   Shows a list of commands or help for one command
 
 GLOBAL OPTIONS:
@@ -32,7 +35,7 @@ GLOBAL OPTIONS:
 
 ### Optimizing a Directory
 
-**NOTE: Because hard linking shares the underlying INode, links to shared files will all be given the same permissions.**
+**NOTE: Because hard linking shares the underlying INode, links to shared files will all be given the same permissions. In-place edits affect every linked file.**
 
 ```shell
 redundant-file-optimizer optimize - Optimize the files under the given directory.
@@ -46,10 +49,17 @@ OPTIONS:
    --exclude-pattern value, -e value [ --exclude-pattern value, -e value ]  Regex patterns matching files to explicitly exclude from this operation.
    --parallel-limit value, -p value                                         The maximum number of concurrent operations that can run at a time. (default: 8)
    --no-cache, -c                                                           Whether the file cache should be ignored when building the file hash table. (default: false)
+   --min-size value                                                         Skip files smaller than this many bytes. (default: 1)
+   --full-sync                                                              Flush the drive cache at each recovery step on macOS. (default: false)
+   --clone                                                                  Use copy-on-write clones for independent edits. Requires filesystem support. (default: false)
+   --dry-run                                                                List proposed changes without writing files. (default: false)
+   --json                                                                   Write a JSON report to stdout. (default: false)
    --help, -h                                                               show help
 ```
 
 ### Restoring a Directory
+
+Keep `rfo-data.json` until restoration is complete. Restoring separates linked files but cannot undo edits or recover deleted files.
 
 ```shell
 NAME:
@@ -61,6 +71,8 @@ USAGE:
 OPTIONS:
    --directory value, -d value       The directory to run this operation against.
    --parallel-limit value, -p value  The maximum number of concurrent operations that can run at a time. (default: 8)
+   --dry-run                         List proposed changes without writing files. (default: false)
+   --json                            Write a JSON report to stdout. (default: false)
    --help, -h                        show help
 ```
 
@@ -77,6 +89,8 @@ OPTIONS:
    --parallel-limit value, -p value  The maximum number of concurrent operations that can run at a time. (default: 8)
    --from value, -i value            The path of the optimized directory to copy.
    --to value, -o value              The path to copy the optimized directory to.
+   --dry-run                         List proposed changes without writing files. (default: false)
+   --json                            Write a JSON report to stdout. (default: false)
    --help, -h                        show help
 ```
 

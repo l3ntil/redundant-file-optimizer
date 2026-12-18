@@ -1,10 +1,9 @@
 package commands
 
 import (
-	"fmt"
-	"log/slog"
+	"context"
 
-	"github.com/urfave/cli/v2"
+	"github.com/urfave/cli/v3"
 	"gitlab.com/l3ntil/redundant-file-optimizer/pkg/optimizer"
 )
 
@@ -22,36 +21,34 @@ func CommandCopy() *cli.Command {
 		Action:  commandCopyAction,
 		Flags: []cli.Flag{
 			FlagParallelLimit,
-			&cli.PathFlag{
-				Name:     "from",
-				Aliases:  []string{"i"},
-				Usage:    "The path of the optimized directory to copy.",
-				Required: true,
+			FlagDryRun,
+			FlagJSON,
+			&cli.StringFlag{
+				Name:      FlagNameCopyFrom,
+				Aliases:   []string{"i"},
+				Usage:     "The path of the optimized directory to copy.",
+				Required:  true,
+				TakesFile: true,
 			},
-			&cli.PathFlag{
-				Name:     "to",
-				Aliases:  []string{"o"},
-				Usage:    "The path to copy the optimized directory to.",
-				Required: true,
+			&cli.StringFlag{
+				Name:      FlagNameCopyTo,
+				Aliases:   []string{"o"},
+				Usage:     "The path to copy the optimized directory to.",
+				Required:  true,
+				TakesFile: true,
 			},
 		},
 	}
 }
 
 // commandCopyAction is the primary entrypoint for the copy command.
-func commandCopyAction(ctx *cli.Context) error {
-	opt, err := optimizer.NewOptimizer(
-		ctx.Path(FlagNameCopyFrom),
-		optimizer.WithParallelLimit(ctx.Int(FlagNameParallelLimit)),
-		optimizer.WithLogger(ctx.Context.Value("logger").(*slog.Logger)),
-	)
-	if err != nil {
-		return fmt.Errorf("failed to create optimizer: %w", err)
-	}
+func commandCopyAction(ctx context.Context, cmd *cli.Command) error {
+	fromPath := cmd.String(FlagNameCopyFrom)
+	toPath := cmd.String(FlagNameCopyTo)
 
-	if _, err := opt.Copy(ctx.Path(FlagNameCopyTo)); err != nil {
-		return fmt.Errorf("failed to restore directory: %w", err)
-	}
+	return run(ctx, cmd, fromPath, "Copying", func(opt *optimizer.Optimizer) error {
+		_, err := opt.Copy(toPath)
 
-	return nil
+		return err
+	})
 }

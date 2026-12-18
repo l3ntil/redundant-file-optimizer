@@ -11,7 +11,7 @@ type FileHash [sha256.Size]byte
 
 // String returns the ASCII representation of this hash.
 func (h FileHash) String() string {
-	return fmt.Sprintf("%x", h[:])
+	return hex.EncodeToString(h[:])
 }
 
 // FileHashFromString returns the FileHash for a given string.

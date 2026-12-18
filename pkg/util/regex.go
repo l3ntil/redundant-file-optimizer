@@ -17,7 +17,7 @@ func AtLeastOneMatch(patterns []*regexp.Regexp, value string) bool {
 	return false
 }
 
-// BulkCompile compiles the given patterns in bulk and returned the result.
+// BulkCompile compiles the given patterns in bulk and returns the result.
 func BulkCompile(patternsRaw []string) ([]*regexp.Regexp, error) {
 	result := make([]*regexp.Regexp, len(patternsRaw))
 

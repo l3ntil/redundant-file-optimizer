@@ -1,10 +1,11 @@
 package commands
 
 import (
+	"context"
+	"errors"
 	"fmt"
-	"log/slog"
 
-	"github.com/urfave/cli/v2"
+	"github.com/urfave/cli/v3"
 	"gitlab.com/l3ntil/redundant-file-optimizer/pkg/optimizer"
 	"gitlab.com/l3ntil/redundant-file-optimizer/pkg/util"
 )
@@ -13,27 +14,54 @@ const (
 	FlagNameIncludePattern = "include-pattern"
 	FlagNameExcludePattern = "exclude-pattern"
 	FlagNameNoCache        = "no-cache"
+	FlagNameMinSize        = "min-size"
+	FlagNameClone          = "clone"
+	FlagNameFullSync       = "full-sync"
 )
 
 // CommandOptimize returns the command metadata for the optimize command.
 func CommandOptimize() *cli.Command {
 	return &cli.Command{
 		Name:   "optimize",
-		Usage:  "Optimize the files under the given directory.",
+		Usage:  "Share duplicate files using hard links. In-place edits affect all links.",
 		Action: commandOptimizeAction,
+
+		DisableSliceFlagSeparator: true,
+
 		Flags: []cli.Flag{
 			FlagDirectory,
+			&cli.Int64Flag{
+				Name:  FlagNameMinSize,
+				Value: 1,
+				Usage: "Skip files smaller than this many bytes.",
+				Validator: func(size int64) error {
+					if size < 0 {
+						return errors.New("cannot be negative")
+					}
+
+					return nil
+				},
+			},
+			&cli.BoolFlag{
+				Name:  FlagNameClone,
+				Usage: "Use copy-on-write clones for independent edits. Requires filesystem support.",
+			},
+			&cli.BoolFlag{
+				Name:  FlagNameFullSync,
+				Usage: "Flush the drive cache at each recovery step on macOS.",
+			},
 			FlagParallelLimit,
+			FlagDryRun,
+			FlagJSON,
 			&cli.StringSliceFlag{
 				Name:    FlagNameIncludePattern,
 				Aliases: []string{"i"},
-				Usage: "Regex patterns matching files to explicitly include in this operation. " +
-					"If defined, all non-matching files will be excluded.",
+				Usage:   "Only include files matching one of the given regex patterns. Repeat -i for each pattern.",
 			},
 			&cli.StringSliceFlag{
 				Name:    FlagNameExcludePattern,
 				Aliases: []string{"e"},
-				Usage:   "Regex patterns matching files to explicitly exclude from this operation.",
+				Usage:   "Exclude files matching the given regex pattern. Repeat -e for each pattern.",
 			},
 			&cli.BoolFlag{
 				Name:    FlagNameNoCache,
@@ -46,42 +74,42 @@ func CommandOptimize() *cli.Command {
 }
 
 // commandOptimizeAction is the primary entrypoint for the optimize command.
-func commandOptimizeAction(ctx *cli.Context) error {
+func commandOptimizeAction(ctx context.Context, cmd *cli.Command) error {
 	options := []optimizer.Option{
-		optimizer.WithParallelLimit(ctx.Int(FlagNameParallelLimit)),
-		optimizer.WithLogger(ctx.Context.Value("logger").(*slog.Logger)),
+		optimizer.WithMinSize(cmd.Int64(FlagNameMinSize)),
 	}
 
-	if ctx.IsSet(FlagNameIncludePattern) {
-		patterns, err := util.BulkCompile(ctx.StringSlice(FlagNameIncludePattern))
+	if cmd.IsSet(FlagNameIncludePattern) {
+		patterns, err := util.BulkCompile(cmd.StringSlice(FlagNameIncludePattern))
 		if err != nil {
-			return fmt.Errorf("failed to compile patterns: %w", err)
+			return fmt.Errorf("%w: %w", ErrUsage, err)
 		}
 
 		options = append(options, optimizer.WithIncludes(patterns...))
 	}
 
-	if ctx.IsSet(FlagNameExcludePattern) {
-		patterns, err := util.BulkCompile(ctx.StringSlice(FlagNameDirectory))
+	if cmd.IsSet(FlagNameExcludePattern) {
+		patterns, err := util.BulkCompile(cmd.StringSlice(FlagNameExcludePattern))
 		if err != nil {
-			return fmt.Errorf("failed to compile patterns: %w", err)
+			return fmt.Errorf("%w: %w", ErrUsage, err)
 		}
 
 		options = append(options, optimizer.WithExcludes(patterns...))
 	}
 
-	if ctx.Bool(FlagNameNoCache) {
+	if cmd.Bool(FlagNameNoCache) {
 		options = append(options, optimizer.WithCacheDisabled())
 	}
 
-	opt, err := optimizer.NewOptimizer(ctx.Path(FlagNameDirectory), options...)
-	if err != nil {
-		return fmt.Errorf("failed to create optimizer: %w", err)
+	if cmd.Bool(FlagNameFullSync) {
+		options = append(options, optimizer.WithFullSync())
 	}
 
-	if err := opt.Optimize(); err != nil {
-		return fmt.Errorf("failed to optimize directory: %w", err)
+	verb := "Linking"
+	if cmd.Bool(FlagNameClone) {
+		verb = "Cloning"
+		options = append(options, optimizer.WithClone())
 	}
 
-	return nil
+	return run(ctx, cmd, cmd.String(FlagNameDirectory), verb, (*optimizer.Optimizer).Optimize, options...)
 }

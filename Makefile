@@ -1,3 +1,5 @@
+.DEFAULT_GOAL := build-dev
+
 include hack/tools.mk
 
 BIN_DIR := ./bin
@@ -9,11 +11,11 @@ clean:
 
 .PHONY: build-dev
 build-dev:
-	@go build -o $(BIN_DIR)/redunant-file-optimizer
+	@go build -o $(BIN_DIR)/redundant-file-optimizer
 
 .PHONY: format
-format: $(GOLINES) $(GOFUMPT)
-	@$(GOLINES) -l -w . && $(GOFUMPT) -l -w .
+format:
+	@go fmt ./...
 
 .PHONY: test
 test:
@@ -24,8 +26,11 @@ tidy:
 	@go mod tidy
 
 .PHONY: lint
-lint: $(GOLANGCI_LINT)
-	$(GOLANGCI_LINT) run \
-		--disable gosimple \
-		--disable staticcheck \
-		--timeout 15m0s
+lint: $(STATICCHECK)
+	go vet ./...
+	$(STATICCHECK) ./...
+	@test -z "$$(gofmt -l main.go smoke_test.go pkg version)"
+
+.PHONY: bench
+bench:
+	@go test -run='^$$' -bench=. -benchmem ./pkg/optimizer

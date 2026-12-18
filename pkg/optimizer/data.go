@@ -1,14 +1,19 @@
 package optimizer
 
 import (
+	"bytes"
+	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
-	"sync"
+	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const (
@@ -16,15 +21,24 @@ const (
 	DataFileName = "rfo-data.json"
 )
 
-// data is a structure containing the hard link mappings for an
-// optimized path.
-// This structure is serialized to a
-type data struct {
-	SharedFiles     SharedFileMap `json:"shared_files"`
-	SharedFilesLock *sync.RWMutex `json:"-"`
+type fileID struct {
+	Device uint64 `json:"device"`
+	Index  uint64 `json:"index"`
+}
 
-	FileCache     map[string]fileCacheEntry `json:"file_cache"`
-	FileCacheLock *sync.RWMutex             `json:"-"`
+type origin struct {
+	ID       fileID    `json:"linked_id"`
+	Modified time.Time `json:"modified"`
+}
+
+// data contains the hard link mappings and file cache for an optimized directory.
+type data struct {
+	Version     int                       `json:"version"`
+	Distinct    string                    `json:"distinct,omitempty"`
+	Pending     string                    `json:"pending,omitempty"`
+	SharedFiles SharedFileMap             `json:"shared_files"`
+	Origins     map[string]origin         `json:"origins"`
+	FileCache   map[string]fileCacheEntry `json:"file_cache"`
 }
 
 // fileCacheEntry represents a file's state during the previous optimization.
@@ -32,45 +46,27 @@ type fileCacheEntry struct {
 	Hash    string    `json:"hash"`
 	Size    int64     `json:"size"`
 	Updated time.Time `json:"updated"`
+	ID      fileID    `json:"id"`
+	Changed int64     `json:"changed"`
 }
 
 // SharedFileMap represents a mapping between shared file hashes and their corresponding
 // file paths.
-// This is necessary because the JSON package doesn't know how to handle slices with a
-// fixed size.
 type SharedFileMap map[FileHash][]string
 
-// MarshalJSON implements the json.Marshaler.MarshalJSON(...) interface.
-func (h SharedFileMap) MarshalJSON() ([]byte, error) {
-	translatedMap := make(map[string][]string, len(h))
-
-	for hash, files := range h {
-		translatedMap[hash.String()] = files
-	}
-
-	return json.Marshal(translatedMap)
+// MarshalText encodes the file hash as hexadecimal text.
+func (h FileHash) MarshalText() ([]byte, error) {
+	return []byte(h.String()), nil
 }
 
-// UnmarshalJSON implements the json.Marshaler.UnmarshalJSON(...) interface.
-func (h *SharedFileMap) UnmarshalJSON(b []byte) error {
-	if *h == nil {
-		*h = make(SharedFileMap)
+// UnmarshalText decodes a hexadecimal SHA-256 hash into h.
+func (h *FileHash) UnmarshalText(b []byte) error {
+	value, err := FileHashFromString(string(b))
+	if err != nil {
+		return err
 	}
 
-	compatibleMap := make(map[string][]string, len(*h))
-
-	if err := json.Unmarshal(b, &compatibleMap); err != nil {
-		return fmt.Errorf("failed to unmarshal json: %w", err)
-	}
-
-	for hash, files := range compatibleMap {
-		rawHash, err := FileHashFromString(hash)
-		if err != nil {
-			return fmt.Errorf("failed to parse hash: %w", err)
-		}
-
-		(*h)[rawHash] = files
-	}
+	*h = value
 
 	return nil
 }
@@ -78,106 +74,164 @@ func (h *SharedFileMap) UnmarshalJSON(b []byte) error {
 // newData returns a new initialized data object.
 func newData() *data {
 	return &data{
-		SharedFiles:     make(map[FileHash][]string),
-		SharedFilesLock: &sync.RWMutex{},
-		FileCache:       make(map[string]fileCacheEntry),
-		FileCacheLock:   &sync.RWMutex{},
+		Version:     1,
+		SharedFiles: make(SharedFileMap),
+		Origins:     make(map[string]origin),
+		FileCache:   make(map[string]fileCacheEntry),
 	}
-}
-
-// TidySharedFiles purges any unnecessary shared file hashes from the SharedFiles map.
-func (d *data) TidySharedFiles() {
-	shouldRemove := func(hash FileHash, files []string) bool {
-		return len(files) < 2
-	}
-
-	toDelete := make([]FileHash, 0)
-
-	// Identify all dead files
-	d.SharedFilesLock.RLock()
-
-	for hash, files := range d.SharedFiles {
-		if !shouldRemove(hash, files) {
-			continue
-		}
-
-		toDelete = append(toDelete, hash)
-	}
-
-	d.SharedFilesLock.RUnlock()
-
-	// Remove the hashes from the map
-	for _, hash := range toDelete {
-		d.SharedFilesLock.Lock()
-		delete(d.SharedFiles, hash)
-		d.SharedFilesLock.Unlock()
-	}
-}
-
-// WriteToPath serializes and writes the data structure to a file
-// in the designated path.
-func (d *data) WriteToPath(dataPath string) error {
-	outFile, err := os.OpenFile(dataPath, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0o700)
-	if err != nil {
-		return fmt.Errorf("failed to open file %s: %w", dataPath, err)
-	}
-
-	defer outFile.Close()
-
-	if err := json.NewEncoder(outFile).Encode(d); err != nil {
-		return fmt.Errorf("failed to encode data as json: %w", err)
-	}
-
-	return nil
-}
-
-// LoadFromPath opens and deserializes the data structure from the file
-// at the designated path.
-func (d *data) LoadFromPath(dataPath string) error {
-	dataFile, err := os.Open(dataPath)
-	if err != nil {
-		return fmt.Errorf("failed to open file %s: %w", dataPath, err)
-	}
-
-	defer dataFile.Close()
-
-	if err := json.NewDecoder(dataFile).Decode(d); err != nil {
-		return fmt.Errorf("failed to decode data as json: %w", err)
-	}
-
-	return nil
-}
-
-// RegisterSharedFile registers the given file path with the given
-// hash.
-func (d *data) RegisterSharedFile(hash FileHash, path string) {
-	d.FileCacheLock.Lock()
-	defer d.FileCacheLock.Unlock()
-
-	if _, ok := d.SharedFiles[hash]; !ok {
-		d.SharedFiles[hash] = make([]string, 0, 1)
-	}
-
-	// TODO: Make this more efficient
-	if slices.Contains(d.SharedFiles[hash], path) {
-		return
-	}
-
-	d.SharedFiles[hash] = append(d.SharedFiles[hash], path)
 }
 
 // MatchesFileInfo returns whether the fs.FileInfo matches this cache entry.
-// i.e. If the cache is still valid for the given file.
 func (f fileCacheEntry) MatchesFileInfo(fileInfo fs.FileInfo) bool {
 	return f.Size == fileInfo.Size() && f.Updated.Equal(fileInfo.ModTime())
 }
 
-// Clone returns a new Optimizer with the same values as this optimizer.
+// Clone returns a copy of this data object.
 func (d *data) Clone() *data {
-	return &data{
-		SharedFiles:     maps.Clone(d.SharedFiles),
-		SharedFilesLock: &sync.RWMutex{},
-		FileCache:       maps.Clone(d.FileCache),
-		FileCacheLock:   &sync.RWMutex{},
+	result := *d
+	result.SharedFiles = maps.Clone(d.SharedFiles)
+	result.Origins = maps.Clone(d.Origins)
+	result.FileCache = maps.Clone(d.FileCache)
+
+	for hash, paths := range result.SharedFiles {
+		result.SharedFiles[hash] = slices.Clone(paths)
 	}
+
+	return &result
+}
+
+// matches returns whether the given data would produce the same data file.
+func (d *data) matches(other *data) bool {
+	return d.Version == other.Version &&
+		d.Pending == other.Pending &&
+		d.Distinct == other.Distinct &&
+		maps.Equal(d.Origins, other.Origins) &&
+		maps.Equal(d.FileCache, other.FileCache) &&
+		maps.EqualFunc(d.SharedFiles, other.SharedFiles, slices.Equal[[]string])
+}
+
+// validPath returns whether the given path can be stored in the data file.
+func validPath(path string) bool {
+	return utf8.ValidString(path) && filepath.IsLocal(path) && filepath.Clean(path) == path &&
+		path != "." && !strings.EqualFold(path, DataFileName) && !strings.ContainsRune(path, 0)
+}
+
+// decodeData deserializes and validates the contents of the data file.
+func decodeData(raw []byte) (*data, error) {
+	if !utf8.Valid(raw) {
+		return nil, errors.New("invalid manifest encoding")
+	}
+
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+
+	var d data
+	if err := dec.Decode(&d); err != nil {
+		return nil, err
+	}
+
+	if len(bytes.TrimSpace(raw[dec.InputOffset():])) > 0 {
+		return nil, errors.New("unexpected trailing data")
+	}
+
+	if d.Version < 0 || d.Version > 1 || d.SharedFiles == nil || d.FileCache == nil {
+		return nil, errors.New("unrecognized manifest")
+	}
+
+	seen := make(map[string]bool)
+	for _, paths := range d.SharedFiles {
+		if len(paths) < 2 {
+			return nil, errors.New("incomplete link group")
+		}
+
+		for _, path := range paths {
+			if !validPath(path) || seen[path] {
+				return nil, fmt.Errorf("invalid or repeated path %q", path)
+			}
+
+			if _, ok := d.Origins[path]; d.Version == 1 && !ok {
+				return nil, fmt.Errorf("missing link identity for %q", path)
+			}
+
+			seen[path] = true
+		}
+	}
+
+	for path := range d.Origins {
+		if !seen[path] || d.Version == 0 {
+			return nil, fmt.Errorf("unexpected origin %q", path)
+		}
+	}
+
+	for path, entry := range d.FileCache {
+		if !validPath(path) {
+			return nil, fmt.Errorf("invalid cache path %q", path)
+		}
+
+		// Older manifests use local offsets. maps.Equal also compares time locations.
+		if entry.Updated.Location() != time.UTC {
+			entry.Updated = entry.Updated.UTC()
+			d.FileCache[path] = entry
+		}
+	}
+
+	return &d, nil
+}
+
+// readDataFile returns the contents of the data file if it exists.
+func readDataFile(root *os.Root) ([]byte, error) {
+	info, err := root.Lstat(DataFileName)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	if !info.Mode().IsRegular() {
+		return nil, errors.New("manifest must be a regular file")
+	}
+
+	meta, err := identify(root, DataFileName, info)
+	if err != nil {
+		return nil, err
+	}
+
+	if meta.links != 1 {
+		return nil, errors.New("manifest must have a single link")
+	}
+
+	return root.ReadFile(DataFileName)
+}
+
+// tempName returns a random temporary path in the same directory as the given file.
+func tempName(path string) string {
+	return filepath.Join(filepath.Dir(path), ".rfo-"+rand.Text()+".tmp")
+}
+
+// save writes the data object to a temporary file and replaces the existing data file.
+func (d *data) save(root *os.Root, fullSync bool) error {
+	tmp := tempName(DataFileName)
+	f, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return err
+	}
+
+	defer root.Remove(tmp)
+
+	err = json.NewEncoder(f).Encode(d)
+	if err == nil {
+		err = syncFile(f, fullSync)
+	}
+
+	if err = errors.Join(err, f.Close()); err != nil {
+		return err
+	}
+
+	if err := root.Rename(tmp, DataFileName); err != nil {
+		return err
+	}
+
+	return syncDir(root, ".", fullSync)
 }

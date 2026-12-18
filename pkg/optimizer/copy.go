@@ -1,197 +1,314 @@
 package optimizer
 
 import (
+	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"gitlab.com/l3ntil/redundant-file-optimizer/pkg/util"
-
-	"golang.org/x/sync/errgroup"
 )
 
-// Copy copies this optimizer to a new path and returns a new corresponding optimizer.
-// This is useful for situations where you want to use another drive as a buffer, etc.
-func (o *Optimizer) Copy(toPath string) (*Optimizer, error) {
-	o.logger.Info("Ensuring copy target path exists")
-	if err := os.MkdirAll(toPath, 0o700); err != nil {
-		return nil, fmt.Errorf("failed to create copy target path %s: %w", toPath, err)
-	}
-
+// checkEmpty rejects a copy destination that already contains files.
+func checkEmpty(toPath string) error {
 	pathEmpty, err := util.PathIsEmpty(toPath)
 	if err != nil {
-		return nil, fmt.Errorf("failed to check if path %s is empty: %w", toPath, err)
+		return err
 	}
 
 	if !pathEmpty {
-		return nil, fmt.Errorf("path %s is not empty", toPath)
+		return fmt.Errorf("path %s is not empty", toPath)
 	}
-
-	o.logger.Info("Copying shared files to copy target path")
-	if err := o.copySharedFiles(toPath); err != nil {
-		return nil, fmt.Errorf("failed to copy shared files: %w", err)
-	}
-
-	o.logger.Info("Copying non-shared files to copy target path")
-	if err := o.copyNonSharedFiles(toPath); err != nil {
-		return nil, fmt.Errorf("failed to copy non-shared files: %w", err)
-	}
-
-	result := o.Clone()
-	result.targetPath = toPath
-
-	o.logger.Info("Applying copied file information to new optimizer")
-
-	result.data.FileCacheLock.Lock()
-
-	for filePath, cacheEntry := range result.data.FileCache {
-		fileInfo, err := os.Stat(filepath.Join(toPath, filePath))
-		if err != nil {
-			return nil, fmt.Errorf("failed to stat file %s: %w", filePath, err)
-		}
-
-		cacheEntry.Updated = fileInfo.ModTime()
-
-		// This is probably undefined behavior :)
-		result.data.FileCache[filePath] = cacheEntry
-	}
-
-	result.data.FileCacheLock.Unlock()
-
-	dataFilePath := result.GetDataFilePath()
-
-	o.logger.Info("Writing data file to copied directory", "data_file_path", dataFilePath)
-
-	if err := result.data.WriteToPath(result.GetDataFilePath()); err != nil {
-		return nil, fmt.Errorf("failed to write data file to copied directory")
-	}
-
-	o.logger.Info("Validating copied links")
-
-	if err := result.validateLinks(); err != nil {
-		return nil, fmt.Errorf("failed to validate links: %w", err)
-	}
-
-	return result, nil
-}
-
-// copySharedFiles copies all shared files to the given path, avoiding writing
-// duplicate file data multiple times.
-func (o *Optimizer) copySharedFiles(toPath string) error {
-	var copyGroup errgroup.Group
-	copyGroup.SetLimit(o.parallelLimit)
-
-	o.data.SharedFilesLock.RLock()
-	for _, sharedFiles := range o.data.SharedFiles {
-		// Shadow to prevent variable from changing in goroutine
-		// This shouldn't be necessary as of Go 1.23 but better safe than sorry :)
-		sharedFiles := sharedFiles
-
-		copyGroup.Go(func() error {
-			referenceFile := sharedFiles[0]
-			oldReferenceFile := filepath.Join(o.targetPath, referenceFile)
-			newReferenceFile := filepath.Join(toPath, referenceFile)
-
-			// First, copy the reference file to the new path
-			o.logger.Debug(
-				"Copying reference file",
-				"from", oldReferenceFile,
-				"to", newReferenceFile,
-			)
-
-			if err := util.CopyFile(oldReferenceFile, newReferenceFile); err != nil {
-				return fmt.Errorf("failed to copy file %s to %s: %w", referenceFile, newReferenceFile, err)
-			}
-
-			// Next, link the rest of the files to from the copied reference file
-			for _, file := range sharedFiles[1:] {
-				newFile := filepath.Join(toPath, file)
-				newFileParent := filepath.Dir(newFile)
-				oldFileParent := filepath.Dir(filepath.Join(o.targetPath, file))
-
-				oldFileParentInfo, err := os.Stat(oldFileParent)
-				if err != nil {
-					return fmt.Errorf("failed to stat %s: %w", oldFileParent, err)
-				}
-
-				o.logger.Debug(
-					"Ensuring path exists",
-				)
-
-				if err := os.MkdirAll(newFileParent, oldFileParentInfo.Mode()); err != nil {
-					return fmt.Errorf("failed to make directory %s: %w", newFileParent, err)
-				}
-
-				o.logger.Debug(
-					"Linking from new reference file",
-					"from", newReferenceFile,
-					"to", newFile,
-				)
-
-				if err := os.Link(newReferenceFile, newFile); err != nil {
-					return fmt.Errorf("failed to link %s to %s: %w", newReferenceFile, newFile, err)
-				}
-			}
-
-			return nil
-		})
-	}
-
-	if err := copyGroup.Wait(); err != nil {
-		return fmt.Errorf("failed to wait for copy completion: %w", err)
-	}
-
-	o.data.SharedFilesLock.RUnlock()
 
 	return nil
 }
 
-func (o *Optimizer) copyNonSharedFiles(toPath string) error {
-	var copyGroup errgroup.Group
-	copyGroup.SetLimit(o.parallelLimit)
+// getDestinationPath resolves and validates the given destination path.
+func getDestinationPath(fromPath, toPath string) (string, error) {
+	if toPath == "" {
+		return "", errors.New("empty copy destination")
+	}
 
-	err := filepath.Walk(o.targetPath, func(path string, info fs.FileInfo, err error) error {
-		if info.IsDir() {
+	path, err := filepath.Abs(toPath)
+	if err != nil {
+		return "", err
+	}
+
+	parent := path
+	var tail string
+
+	for {
+		_, err = os.Lstat(parent)
+		if !errors.Is(err, os.ErrNotExist) {
+			break
+		}
+
+		if filepath.Dir(parent) == parent {
+			return "", err
+		}
+
+		tail = filepath.Join(filepath.Base(parent), tail)
+		parent = filepath.Dir(parent)
+	}
+
+	base, err := filepath.EvalSymlinks(parent)
+	if err != nil {
+		return "", err
+	}
+
+	toPath = filepath.Join(base, tail)
+
+	// Neither directory can contain the other
+	source := strings.ToLower(fromPath)
+	target := strings.ToLower(toPath)
+
+	contains := func(parent, path string) bool {
+		relativePath, err := filepath.Rel(parent, path)
+
+		return err == nil && filepath.IsLocal(relativePath)
+	}
+
+	if contains(source, target) || contains(target, source) {
+		return "", errors.New("copy directories must not overlap")
+	}
+
+	if tail == "" {
+		return toPath, checkEmpty(toPath)
+	}
+
+	return toPath, nil
+}
+
+// Copy copies this optimizer to a new path and returns a new corresponding optimizer.
+func (o *Optimizer) Copy(toPath string) (*Optimizer, error) {
+	var result *Optimizer
+
+	err := o.run("copy", func(root *os.Root) error {
+		path, err := getDestinationPath(root.Name(), toPath)
+		if err != nil {
+			return err
+		}
+
+		source, err := o.scan(root)
+		if err != nil {
+			return err
+		}
+
+		target := path
+		_, err = os.Lstat(path)
+		staged := errors.Is(err, os.ErrNotExist)
+
+		if staged && !o.dryRun {
+			parent := filepath.Dir(path)
+			if err := os.MkdirAll(parent, 0700); err != nil {
+				return err
+			}
+
+			target, err = os.MkdirTemp(parent, ".rfo-copy-")
+			if err != nil {
+				return err
+			}
+
+			// Discard the temporary directory if the copy fails
+			defer func() {
+				if result == nil {
+					o.report.Completed = 0
+					os.RemoveAll(target)
+				}
+			}()
+		}
+
+		copied, err := o.copyTree(root, target, source)
+		if err != nil {
+			if !staged && !o.dryRun {
+				return fmt.Errorf("copy to %s incomplete: %w", path, err)
+			}
+
+			return err
+		}
+
+		if o.dryRun {
 			return nil
 		}
 
-		copyGroup.Go(func() error {
-			pathRelative, err := filepath.Rel(o.targetPath, path)
-			if err != nil {
-				return fmt.Errorf("failed to get relative path between %s and %s: %w", o.targetPath, path, err)
+		if staged {
+			if err := os.Rename(target, path); err != nil {
+				return err
 			}
+		}
 
-			newPath := filepath.Join(toPath, pathRelative)
+		result = &Optimizer{
+			settings: o.settings,
+			data:     copied,
+		}
 
-			// This file already exists; assume it's a shared file
-			if _, err := os.Stat(newPath); !errors.Is(err, os.ErrNotExist) {
-				return nil
-			}
-
-			o.logger.Debug(
-				"Copying non-shared file",
-				"from", path,
-				"to", newPath,
-			)
-
-			if err := util.CopyFile(path, newPath); err != nil {
-				return fmt.Errorf("failed to copy file %s to %s: %w", path, newPath, err)
-			}
-
-			return nil
-		})
+		result.targetPath = path
 
 		return nil
 	})
+
+	return result, err
+}
+
+// copyTree copies the files and links to the given directory.
+func (o *Optimizer) copyTree(root *os.Root, path string, source *tree) (*data, error) {
+	first := make(map[fileID]*file)
+	var sources []action
+	var aliases []*file
+
+	o.report.Directories = len(source.dirs)
+	o.report.Symlinks = len(source.symlinks)
+
+	if o.dryRun {
+		for _, dir := range source.dirs {
+			o.report.Changes = append(o.report.Changes, Change{Path: dir.path, Kind: "directory"})
+		}
+	}
+
+	for _, f := range source.files {
+		if reference := first[f.id]; reference != nil {
+			aliases = append(aliases, f)
+			o.report.Linked++
+
+			if o.dryRun {
+				o.report.Changes = append(o.report.Changes, Change{Path: f.path, Reference: reference.path, Kind: "hard link"})
+			}
+
+			continue
+		}
+
+		first[f.id] = f
+		a := action{target: f}
+		sources = append(sources, a)
+		o.plan(a)
+	}
+
+	if o.dryRun {
+		for _, link := range source.symlinks {
+			o.report.Changes = append(o.report.Changes, Change{Path: link.path, Kind: "symlink"})
+		}
+
+		return nil, nil
+	}
+
+	destination, err := os.OpenRoot(path)
 	if err != nil {
-		return fmt.Errorf("failed to walk directory %s: %w", o.targetPath, err)
+		return nil, err
 	}
 
-	if err := copyGroup.Wait(); err != nil {
-		return fmt.Errorf("failed to wait for copy operation to finish: %w", err)
+	defer destination.Close()
+
+	unlock, err := lockRoot(destination)
+	if err != nil {
+		return nil, err
 	}
 
-	return nil
+	defer unlock()
+
+	if err := checkEmpty(path); err != nil {
+		return nil, err
+	}
+
+	for _, dir := range source.dirs {
+		if err := destination.Mkdir(dir.path, 0700); err != nil {
+			return nil, err
+		}
+	}
+
+	err = o.parallel(sources, func(ctx context.Context, a action) error {
+		return copyFile(ctx, root, destination, a.target, a.target.path, a.target.info.ModTime())
+	})
+
+	if err != nil {
+		return nil, err
+	}
+
+	// Create the hard links after all of the reference files have been copied
+	for _, f := range aliases {
+		if err := o.ctx.Err(); err != nil {
+			return nil, err
+		}
+
+		if err := f.current(root); err != nil {
+			return nil, err
+		}
+
+		reference := first[f.id]
+		if err := destination.Link(reference.path, f.path); err != nil {
+			return nil, err
+		}
+	}
+
+	for _, f := range source.symlinks {
+		target, err := root.Readlink(f.path)
+		if err != nil {
+			return nil, err
+		}
+
+		if err := destination.Symlink(target, f.path); err != nil {
+			return nil, err
+		}
+	}
+
+	copied, err := o.copyData(destination, source)
+	if err != nil {
+		return nil, err
+	}
+
+	for i := len(source.dirs) - 1; i >= 0; i-- {
+		dir := source.dirs[i]
+		if err := destination.Chmod(dir.path, dir.info.Mode()); err != nil {
+			return nil, err
+		}
+	}
+
+	if err := o.ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	if err := copied.save(destination, true); err != nil {
+		return nil, err
+	}
+
+	return copied, nil
+}
+
+// copyData builds a new data object using the file IDs and hashes of the copied files.
+func (o *Optimizer) copyData(root *os.Root, source *tree) (*data, error) {
+	next := newData()
+
+	for _, group := range o.data.groups(source) {
+		var reference *file
+
+		for _, f := range group {
+			info, err := root.Lstat(f.path)
+			if err != nil {
+				return nil, err
+			}
+
+			if reference == nil {
+				meta, err := identify(root, f.path, info)
+				if err != nil {
+					return nil, err
+				}
+
+				reference = &file{metadata: meta, info: info, path: f.path}
+				if err := reference.digest(o.ctx, root); err != nil {
+					return nil, err
+				}
+
+				next.FileCache[reference.path] = reference.cache()
+			}
+
+			if !os.SameFile(reference.info, info) {
+				return nil, fmt.Errorf("copy lost link %s", f.path)
+			}
+
+			next.remember(reference.hash, reference, f, o.data)
+		}
+	}
+
+	return next, nil
 }

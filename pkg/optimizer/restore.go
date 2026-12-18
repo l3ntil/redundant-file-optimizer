@@ -1,104 +1,175 @@
 package optimizer
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
+	"path/filepath"
 	"slices"
-
-	"gitlab.com/l3ntil/redundant-file-optimizer/pkg/optimizer/sysfile"
-	"gitlab.com/l3ntil/redundant-file-optimizer/pkg/util"
-	"golang.org/x/sync/errgroup"
+	"strings"
+	"time"
 )
 
-// Restore restores a path to its pre-optimized state.
+// finishFile sets the file permissions and timestamps before syncing the file.
+func finishFile(root *os.Root, out *os.File, path string, mode os.FileMode, modified time.Time) error {
+	if err := out.Chmod(mode.Perm()); err != nil {
+		return err
+	}
+
+	if err := root.Chtimes(path, modified, modified); err != nil {
+		return err
+	}
+
+	return out.Sync()
+}
+
+// copyFile copies the source into a new file and removes the copy on failure.
+func copyFile(ctx context.Context, source, destination *os.Root, f *file, path string, modified time.Time) error {
+	in, err := f.open(source)
+	if err != nil {
+		return err
+	}
+
+	defer in.Close()
+
+	if source == destination {
+		ok, err := plainFile(in)
+		if err != nil {
+			return err
+		}
+
+		if !ok {
+			return errors.New("restore would discard extended metadata")
+		}
+	}
+
+	out, err := destination.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+
+	buf := buffers.Get().(*fileBuffer)
+	defer buffers.Put(buf)
+
+	n, err := io.CopyBuffer(out, reader{ctx, in}, buf[:])
+	if err == nil && n != f.info.Size() {
+		err = io.ErrUnexpectedEOF
+	}
+
+	if err == nil {
+		err = finishFile(destination, out, path, f.info.Mode(), modified)
+	}
+
+	err = errors.Join(err, out.Close())
+	if err == nil {
+		err = f.current(source)
+	}
+
+	if err != nil {
+		destination.Remove(path)
+	}
+
+	return err
+}
+
+// Restore separates the hard links created by the optimizer.
 func (o *Optimizer) Restore() error {
-	o.logger.Info("Restoring file paths from links")
+	return o.run("restore", o.restore)
+}
 
-	var restoreGroup errgroup.Group
-	restoreGroup.SetLimit(o.parallelLimit)
+// restore copies the linked files and removes the data file once the operation completes.
+func (o *Optimizer) restore(root *os.Root) error {
+	t, err := o.scanForUpdate(root)
+	if err != nil {
+		return err
+	}
 
-	o.data.SharedFilesLock.RLock()
+	var actions []action
+	required := make(map[uint64]uint64)
+	dirs := make(map[uint64]string)
 
-	for _, filePaths := range o.data.SharedFiles {
-		// This shouldn't happen, but just in case
-		if len(filePaths) < 2 {
-			continue
-		}
-
-		referenceFile, remainingFilesIter := util.IterFirst(
-			util.IterMap(slices.Values(filePaths), o.relativeToTarget),
-		)
-
-		for filePath := range remainingFilesIter {
-			restoreGroup.Go(func() error {
-				o.logger.Debug(
-					"Restoring file",
-					"file", filePath,
-				)
-
-				if err := os.Remove(filePath); err != nil {
-					return fmt.Errorf("failed to remove link %s: %w", filePath, err)
-				}
-
-				if err := util.CopyFile(referenceFile, filePath); err != nil {
-					return fmt.Errorf("failed to copy file %s to %s: %w", referenceFile, filePath, err)
-				}
-
-				return nil
-			})
+	for _, group := range o.data.groups(t) {
+		for _, f := range group[1:] {
+			actions = append(actions, action{group[0], f})
+			required[f.id.Device] += uint64(f.info.Size())
+			dirs[f.id.Device] = filepath.Dir(f.path)
 		}
 	}
 
-	o.data.SharedFilesLock.RUnlock()
+	slices.SortFunc(actions, func(a, b action) int {
+		return strings.Compare(a.target.path, b.target.path)
+	})
 
-	if err := restoreGroup.Wait(); err != nil {
-		return fmt.Errorf("failed to wait for restore operations: %w", err)
+	for _, a := range actions {
+		o.plan(a)
 	}
 
-	// Make sure the restore was successful
-	if err := o.validateRestore(); err != nil {
-		return fmt.Errorf("post-restore validation failed: %w", err)
+	var available uint64
+	for dev, needed := range required {
+		free, err := freeSpace(root, dirs[dev])
+		if err != nil {
+			return err
+		}
+
+		available += free
+		if free < needed {
+			msg := fmt.Sprintf("restore needs %d bytes on %s, only %d available", needed, dirs[dev], free)
+			if !o.dryRun {
+				return errors.New(msg)
+			}
+
+			o.report.Warnings = append(o.report.Warnings, msg)
+		}
 	}
 
-	o.data.SharedFilesLock.Lock()
+	if len(required) > 0 {
+		o.report.Available = &available
+	}
 
-	o.data.SharedFiles = make(SharedFileMap)
-
-	o.data.SharedFilesLock.Unlock()
-
-	dataFilePath := o.GetDataFilePath()
-
-	if _, err := os.Stat(dataFilePath); errors.Is(err, os.ErrNotExist) {
-		// Nothing to do here
+	if o.dryRun {
 		return nil
 	}
 
-	if err := os.Remove(dataFilePath); err != nil {
-		return fmt.Errorf("failed to delete data file: %w", err)
+	if len(actions) > 0 {
+		o.data.Pending = "restore"
+		if err := o.data.save(root, true); err != nil {
+			return err
+		}
 	}
 
-	return nil
+	err = o.parallel(actions, func(ctx context.Context, a action) error {
+		return o.split(ctx, root, a)
+	})
+
+	if err := errors.Join(err, o.syncParents(root, actions)); err != nil {
+		return err
+	}
+
+	if err := root.Remove(DataFileName); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+
+	o.data = newData()
+
+	return syncDir(root, ".", true)
 }
 
-// validateRestore validates that all files in data have been properly restored.
-func (o *Optimizer) validateRestore() error {
-	o.data.SharedFilesLock.RLock()
-	defer o.data.SharedFilesLock.RUnlock()
+// split replaces a hard link with an independent copy of its current contents.
+func (o *Optimizer) split(ctx context.Context, root *os.Root, a action) error {
+	f := a.target
+	tmp := tempName(f.path)
 
-	for _, filePaths := range o.data.SharedFiles {
-		filePathsRel := util.IterMap(slices.Values(filePaths), o.relativeToTarget)
-
-		unique, err := sysfile.AreFilesUnique(filePathsRel)
-		if err != nil {
-			return fmt.Errorf("failed to check if files are unique: %w", err)
-		}
-
-		if !unique {
-			return fmt.Errorf("files are not unique")
-		}
-
+	// Use the original modification time if available
+	modified := f.info.ModTime()
+	if prior, ok := o.data.Origins[f.path]; ok {
+		modified = prior.Modified
 	}
 
-	return nil
+	if err := copyFile(ctx, root, root, f, tmp, modified); err != nil {
+		return err
+	}
+
+	return o.install(ctx, root, a, tmp)
 }
